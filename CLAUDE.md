@@ -37,11 +37,12 @@ supabase/migrations/       # SQL 마이그레이션
 ```
 
 ## 핵심 데이터 모델
-- `profiles` (id = auth.uid, job_category, created_at)
-- `experiences` (id, user_id, title, job_category, role, tools text[], problem, solution, result, evidence_url, created_at)
+- `profiles` (id = auth.uid, job_category, created_at) — 회원가입 시 트리거로 자동 생성
+- `experiences` (id, user_id, title, job_category, role, tools text[], problem, solution, result, evidence_url, created_at, updated_at)
 - `resumes` (id, user_id, file_path, extracted_text, created_at)
 - `job_postings` (id, user_id, source, external_id, url, title, company, summary jsonb, raw_text, created_at)
-- `analyses` (id, user_id, job_posting_id, result jsonb, created_at)
+- `analyses` (id, user_id, job_posting_id, status(pending|done|failed), result jsonb, error, created_at, updated_at)
+- `job_category` 코드: `dev` / `design` / `marketing` / `planning` / `sales_office` (`src/types/job-category.ts`)
 - 모든 테이블에 RLS: `user_id = auth.uid()` 인 행만 읽기/쓰기
 
 ## 공고 소스 어댑터

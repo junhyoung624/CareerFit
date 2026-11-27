@@ -46,7 +46,7 @@ Button, Input, Textarea, Select, Card, Skeleton, EmptyState, ErrorBox를 만들�
 **완료 기준**: 모바일·데스크톱에서 레이아웃이 깨지지 않음
 
 ### W1-3. Supabase 연결 · DB 스키마
-- [ ] 완료
+- [x] 완료
 ```
 CLAUDE.md의 데이터 모델대로 supabase/migrations에 SQL을 작성해줘.
 모든 테이블에 RLS 정책 포함. lib/supabase에 브라우저용·서버용 클라이언트를 만들고,
@@ -139,7 +139,7 @@ JSON 출력을 zod 스키마로 검증하고, 실패 시 1회 재시도, 타임�
 2) MatchResult: 요구사항별 status(confirmed/needs_check/missing), 근거(경험 id + 인용), 코멘트
 아직 화면은 만들지 말고, 테스트 스크립트로 실제 공고 1개를 분석해볼 수 있게 해줘.
 ```
-**완료 기준**: 준비한 공고 3개로 스크립트 실행 → 스키마 통과
+**완료 기준**: 준비한 공고 3개로 스크립트 실행 → 스키마 통과, 공고별 분석 시간 측정·기록 (길면 W3-3에서 백그라운드 처리·스트리밍 검토)
 
 ### W3-2. 공고 분석 화면
 - [ ] 완료
