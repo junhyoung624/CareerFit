@@ -3,11 +3,19 @@
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
+import { logout } from "@/app/(auth)/actions";
 import { buttonStyles } from "@/components/ui/Button";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { NavItem } from "./nav-items";
 
 /** 768px 미만에서만 보이는 메뉴. 열림 상태(useState)가 필요해서 클라이언트 컴포넌트입니다. */
-export function MobileMenu({ items }: { items: NavItem[] }) {
+export function MobileMenu({
+  items,
+  isLoggedIn,
+}: {
+  items: NavItem[];
+  isLoggedIn: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
 
@@ -59,16 +67,24 @@ export function MobileMenu({ items }: { items: NavItem[] }) {
               </li>
             ))}
             <li className="pt-2 pb-3">
-              <Link
-                href="/login"
-                onClick={close}
-                className={buttonStyles({
-                  variant: "secondary",
-                  className: "w-full",
-                })}
-              >
-                로그인
-              </Link>
+              {isLoggedIn ? (
+                <form action={logout}>
+                  <SubmitButton variant="secondary" className="w-full">
+                    로그아웃
+                  </SubmitButton>
+                </form>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={close}
+                  className={buttonStyles({
+                    variant: "secondary",
+                    className: "w-full",
+                  })}
+                >
+                  로그인
+                </Link>
+              )}
             </li>
           </ul>
         </nav>

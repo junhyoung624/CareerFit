@@ -37,7 +37,7 @@ supabase/migrations/       # SQL 마이그레이션
 ```
 
 ## 핵심 데이터 모델
-- `profiles` (id = auth.uid, job_category, created_at) — 회원가입 시 트리거로 자동 생성
+- `profiles` (id = auth.uid, display_name, job_category, created_at) — 회원가입 시 트리거로 자동 생성 (이름: 이메일 가입 폼 또는 구글 계정). 이름·직군이 없으면 /onboarding
 - `experiences` (id, user_id, title, job_category, role, tools text[], problem, solution, result, evidence_url, created_at, updated_at)
 - `resumes` (id, user_id, file_path, extracted_text, created_at)
 - `job_postings` (id, user_id, source, external_id, url, title, company, summary jsonb, raw_text, created_at)

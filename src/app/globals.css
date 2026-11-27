@@ -77,6 +77,14 @@
     background-color: var(--color-ink-soft);
   }
 
+  /* Tailwind v4는 버튼 기본 커서가 화살표라, 클릭 가능한 요소에 손가락 커서를 되돌립니다. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  label:has(> input[type="radio"]:not(:disabled)),
+  label:has(> input[type="checkbox"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

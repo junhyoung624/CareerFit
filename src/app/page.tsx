@@ -4,6 +4,7 @@ import { buttonStyles } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EvidenceQuote } from "@/components/ui/EvidenceQuote";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { getCurrentUser } from "@/lib/auth/session";
 import type { MatchStatus } from "@/types/match";
 
 type SampleRow = {
@@ -65,7 +66,10 @@ const STATUS_GUIDE: { status: MatchStatus; body: string }[] = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  // 헤더와 같은 요청 안에서 cache()로 공유되므로 Supabase 호출이 늘어나지 않습니다.
+  const isLoggedIn = Boolean(await getCurrentUser());
+
   return (
     <>
       <section className="py-12 sm:py-20">
@@ -79,15 +83,24 @@ export default function Home() {
               더 확인할 부분을 나눠서 보여드립니다.
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <Link href="/signup" className={buttonStyles()}>
-                시작하기
-              </Link>
-              <Link
-                href="/login"
-                className={buttonStyles({ variant: "ghost" })}
-              >
-                이미 계정이 있어요
-              </Link>
+              {isLoggedIn ? (
+                // 공고 탐색(/jobs)은 W2에서 페이지가 생기면 버튼을 추가합니다.
+                <Link href="/experiences" className={buttonStyles()}>
+                  내 경험 정리하기
+                </Link>
+              ) : (
+                <>
+                  <Link href="/signup" className={buttonStyles()}>
+                    시작하기
+                  </Link>
+                  <Link
+                    href="/login"
+                    className={buttonStyles({ variant: "ghost" })}
+                  >
+                    이미 계정이 있어요
+                  </Link>
+                </>
+              )}
             </div>
           </div>
 
