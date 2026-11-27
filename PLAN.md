@@ -17,11 +17,11 @@
 ---
 
 ## 0일차 — 시작 전에 직접 할 일 (Claude Code 밖)
-- [ ] 사람인 Open API, 로켓펀치 Open API 키 신청 (승인 대기 동안 mock으로 개발)
-- [ ] Supabase 프로젝트 생성 → URL, publishable key, secret key 메모
-- [ ] Gemini API 키 발급 (Google AI Studio)
-- [ ] GitHub 레포 생성
-- [ ] 테스트용 이력서 PDF 1개, 실제 프론트엔드 공고 3개(텍스트 공고 2 + 이미지 공고 1) 준비
+- [] 사람인 Open API, 로켓펀치 Open API 키 신청 (승인 대기 동안 mock으로 개발)
+- [x] Supabase 프로젝트 생성 → URL, publishable key, secret key 메모
+- [x] Gemini API 키 발급 (Google AI Studio)
+- [x] GitHub 레포 생성
+- [x] 테스트용 이력서 PDF 1개, 실제 프론트엔드 공고 3개(텍스트 공고 2 + 이미지 공고 1) 준비
 
 ---
 
@@ -37,7 +37,7 @@ ESLint, Prettier, 절대경로(@/) 설정, CLAUDE.md의 폴더 구조대로 빈 
 **완료 기준**: `npm run dev` 실행, `npm run build` 통과, 첫 커밋
 
 ### W1-2. 공통 UI · 레이아웃
-- [ ] 완료
+- [x] 완료
 ```
 공통 레이아웃(헤더, 모바일 메뉴, 메인 컨테이너)과 components/ui에
 Button, Input, Textarea, Select, Card, Skeleton, EmptyState, ErrorBox를 만들어줘.
