@@ -1,0 +1,93 @@
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import type { Tables } from "@/types/database";
+import { JOB_CATEGORIES, JOB_CATEGORY_LABELS } from "@/types/job-category";
+
+type ExperienceRow = Pick<
+  Tables<"experiences">,
+  | "id"
+  | "title"
+  | "job_category"
+  | "role"
+  | "tools"
+  | "problem"
+  | "solution"
+  | "result"
+  | "updated_at"
+>;
+
+const VISIBLE_TOOLS = 6;
+const dateFormat = new Intl.DateTimeFormat("ko-KR", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+});
+
+/** 목록 카드. 누르면 수정 화면으로 이동합니다. */
+export function ExperienceCard({ experience }: { experience: ExperienceRow }) {
+  const category = JOB_CATEGORIES.find((c) => c === experience.job_category);
+  // 문제·해결·성과는 AI 매칭의 근거 재료 → 몇 개 채웠는지 보여줘서 보충을 유도
+  const story = [experience.problem, experience.solution, experience.result];
+  const total = story.length;
+  const filledCount = story.filter(Boolean).length;
+  const hiddenTools = experience.tools.length - VISIBLE_TOOLS;
+
+  return (
+    <Link
+      href={`/experiences/${experience.id}/edit`}
+      className="group flex h-full flex-col gap-3 rounded-card border border-line bg-surface p-5 transition-colors hover:border-line-strong sm:p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className="font-semibold break-words text-fg">
+            {experience.title}
+          </h2>
+          <p className="text-sm text-fg-muted">
+            {[category && JOB_CATEGORY_LABELS[category], experience.role]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </div>
+        <ChevronRight
+          className="mt-0.5 size-5 shrink-0 text-fg-subtle transition-transform group-hover:translate-x-0.5"
+          aria-hidden
+        />
+      </div>
+
+      {experience.tools.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5" aria-label="사용 기술·도구">
+          {experience.tools.slice(0, VISIBLE_TOOLS).map((tool) => (
+            <li
+              key={tool}
+              className="rounded-tag bg-wash px-2 py-0.5 text-sm text-fg-muted"
+            >
+              {tool}
+            </li>
+          ))}
+          {hiddenTools > 0 && (
+            <li className="px-1 py-0.5 text-sm text-fg-subtle">
+              +{hiddenTools}
+            </li>
+          )}
+        </ul>
+      )}
+
+      {experience.result ? (
+        <p className="line-clamp-2 text-[15px] text-fg">{experience.result}</p>
+      ) : null}
+
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1 text-sm">
+        {filledCount < total ? (
+          <span className="text-needs-check">
+            문제·해결·성과 {filledCount}/{total} 작성
+          </span>
+        ) : (
+          <span className="text-confirmed">문제·해결·성과 작성 완료</span>
+        )}
+        <time dateTime={experience.updated_at} className="text-fg-subtle">
+          {dateFormat.format(new Date(experience.updated_at))}
+        </time>
+      </div>
+    </Link>
+  );
+}
