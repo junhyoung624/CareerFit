@@ -90,14 +90,8 @@ export default async function Home() {
                 </Link>
               ) : (
                 <>
-                  <Link href="/signup" className={buttonStyles()}>
+                  <Link href="/login" className={buttonStyles()}>
                     시작하기
-                  </Link>
-                  <Link
-                    href="/login"
-                    className={buttonStyles({ variant: "ghost" })}
-                  >
-                    이미 계정이 있어요
                   </Link>
                 </>
               )}

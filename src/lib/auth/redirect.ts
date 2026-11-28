@@ -17,6 +17,7 @@ export const PROTECTED_PREFIXES = [
   "/experiences",
   "/jobs",
   "/analyses",
+  "/resume",
 ] as const;
 
 /** 로그인한 사용자는 볼 필요가 없는 경로. */

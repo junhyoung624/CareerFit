@@ -20,6 +20,7 @@
 - [] 사람인 Open API, 로켓펀치 Open API 키 신청 (승인 대기 동안 mock으로 개발)
 - [x] Supabase 프로젝트 생성 → URL, publishable key, secret key 메모
 - [x] Gemini API 키 발급 (Google AI Studio)
+- [ ] Gemini API 약관에서 무료 등급 데이터 사용 조건 확인 → 실제 사용자 받기 전 유료 등급 전환 여부 결정
 - [x] GitHub 레포 생성
 - [x] 테스트용 이력서 PDF 1개, 실제 프론트엔드 공고 3개(텍스트 공고 2 + 이미지 공고 1) 준비
 
@@ -74,7 +75,7 @@ zod 검증, 로딩·에러·빈 상태 UI 포함.
 **완료 기준**: 일룸·라프텔 프로젝트를 실제로 입력해서 저장·수정·삭제 확인
 
 ### W1-6. Vercel 첫 배포
-- [ ] 완료
+- [x] 완료
 ```
 GitHub 레포를 Vercel에 연결해서 배포해줘. 필요한 환경변수 목록(.env.example 기준)과
 Supabase Auth의 Site URL / Redirect URL, Google OAuth 클라이언트에 배포 주소를 추가하는 방법을 알려줘.
@@ -87,12 +88,13 @@ Supabase Auth의 Site URL / Redirect URL, Google OAuth 클라이언트에 배포
 ## 2주차 — 이력서 업로드 · 공고 탐색
 
 ### W2-1. 이력서 PDF 업로드 · 텍스트 추출
-- [ ] 완료
+- [x] 완료
 ```
 이력서 PDF 업로드를 구현해줘. Supabase Storage(비공개 버킷, 사용자별 경로)에 저장하고,
 서버에서 텍스트를 추출해 resumes.extracted_text에 저장.
 PDF만 허용, 5MB 제한, 추출된 텍스트 미리보기와 삭제 기능 포함.
 텍스트가 거의 없으면(스캔 PDF) 안내 메시지 표시.
+업로드 화면에 "업로드한 이력서는 AI 분석에 사용됩니다" 안내 문구를 넣어줘.
 ```
 **완료 기준**: 내 이력서 업로드 → 텍스트 미리보기 정상, 삭제 시 Storage 파일도 삭제
 
@@ -147,6 +149,7 @@ JSON 출력을 zod 스키마로 검증하고, 실패 시 1회 재시도, 타임�
 1) JobAnalysis: 주요 업무, 필수 역량, 우대 역량, 기술·도구, 경력 조건 (각 항목에 원문 근거 문장)
 2) MatchResult: 요구사항별 status(confirmed/needs_check/missing), 근거(경험 id + 인용), 코멘트
 아직 화면은 만들지 말고, 테스트 스크립트로 실제 공고 1개를 분석해볼 수 있게 해줘.
+LLM에 보내기 전에 이메일·전화번호·본인 이름(profiles.display_name)을 마스킹하는 함수를 lib/llm에 만들어줘.
 ```
 **완료 기준**: 준비한 공고 3개로 스크립트 실행 → 스키마 통과, 공고별 분석 시간·토큰 사용량(usageMetadata) 측정·기록 (길면 W3-3에서 백그라운드 처리·스트리밍 검토)
 
@@ -173,7 +176,7 @@ job_postings 1건을 JobAnalysis로 분석하고 결과를 화면에 보여줘.
 ### W3-3. 경험 매칭
 - [ ] 완료
 ```
-공고 분석 결과 + 사용자의 experiences + resumes.extracted_text를 넣어 MatchResult를 생성해줘.
+공고 분석 결과 + 사용자의 experiences를 넣어 MatchResult를 생성해줘. (이력서 원문은 보내지 않음: 경험은 W3-1b에서 이미 정리됨)
 프롬프트에 CLAUDE.md의 AI 분석 원칙을 반영하고, 근거 없는 confirmed는 needs_check로 내리도록 서버에서 후처리.
 결과는 analyses에 저장.
 ```
@@ -222,7 +225,8 @@ job_postings 1건을 JobAnalysis로 분석하고 결과를 화면에 보여줘.
 - [ ] 완료
 ```
 전체 페이지를 점검해줘: 로딩/에러/빈 상태 누락, 375px 레이아웃, 키보드 탐색, 폼 에러 메시지,
-LLM 호출 중복 클릭 방지, 사용자당 분석 횟수 제한(하루 N회). 문제 목록을 먼저 보여주고 하나씩 고치자.
+LLM 호출 중복 클릭 방지, 사용자당 분석 횟수 제한(하루 N회),
+계정 삭제 시 모든 데이터(DB 행 + Storage 이력서 파일) 삭제. 문제 목록을 먼저 보여주고 하나씩 고치자.
 ```
 **완료 기준**: 점검 목록 전부 해결 또는 README에 알려진 이슈로 기록
 

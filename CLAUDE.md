@@ -21,6 +21,7 @@ src/
   app/
     (auth)/login, signup
     onboarding/            # 직군 선택
+    resume/                # 이력서 PDF 업로드·텍스트 미리보기
     experiences/           # 경험 등록·목록·수정
     jobs/                  # 공고 탐색(목록) · [id] 상세
     analyses/[id]/         # 분석 결과
@@ -39,7 +40,7 @@ supabase/migrations/       # SQL 마이그레이션
 ## 핵심 데이터 모델
 - `profiles` (id = auth.uid, display_name, job_category, created_at) — 회원가입 시 트리거로 자동 생성 (이름: 이메일 가입 폼 또는 구글 계정). 이름·직군이 없으면 /onboarding
 - `experiences` (id, user_id, title, job_category, role, tools text[], problem, solution, result, evidence_url, created_at, updated_at)
-- `resumes` (id, user_id, file_path, extracted_text, created_at)
+- `resumes` (id, user_id unique, file_path, file_name, extracted_text, created_at) — 사용자당 1개, 다시 올리면 교체. 원본 PDF는 비공개 Storage 버킷 `resumes`의 `{user_id}/{uuid}.pdf`, 브라우저가 Storage로 직접 업로드(Vercel 4.5MB 요청 제한 때문)
 - `job_postings` (id, user_id, source, external_id, url, title, company, summary jsonb, raw_text, created_at)
 - `analyses` (id, user_id, job_posting_id, status(pending|done|failed), result jsonb, error, created_at, updated_at)
 - `job_category` 코드: `dev` / `design` / `marketing` / `planning` / `sales_office` (`src/types/job-category.ts`)

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ClipboardList, Plus } from "lucide-react";
+import { ClipboardList, FileUp, Plus } from "lucide-react";
 import { Container } from "@/components/layout/Container";
 import { buttonStyles } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -25,10 +25,20 @@ export default async function ExperiencesPage() {
     )
     .order("updated_at", { ascending: false });
 
-  const newButton = (
-    <Link href="/experiences/new" className={buttonStyles()}>
+  // 기본 경로는 이력서(진한 버튼), 직접 입력은 보조 경로(옅은 버튼)
+  const resumeButton = (
+    <Link href="/resume" className={buttonStyles()}>
+      <FileUp className="size-4" aria-hidden />
+      이력서로 경험 추가
+    </Link>
+  );
+  const manualButton = (label: string) => (
+    <Link
+      href="/experiences/new"
+      className={buttonStyles({ variant: "secondary" })}
+    >
       <Plus className="size-4" aria-hidden />
-      경험 등록
+      {label}
     </Link>
   );
 
@@ -37,17 +47,22 @@ export default async function ExperiencesPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-fg">
-            내 경험
+            {profile.display_name}님 경험
           </h1>
           <p className="text-sm break-all text-fg-muted">
-            {profile.display_name}님
+            {profile.display_name}
             {category && ` · ${JOB_CATEGORY_LABELS[category]}`}
             {experiences && experiences.length > 0 && (
               <> · {experiences.length}개</>
             )}
           </p>
         </div>
-        {experiences && experiences.length > 0 && newButton}
+        {experiences && experiences.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {resumeButton}
+            {manualButton("직접 등록")}
+          </div>
+        )}
       </div>
 
       {error ? (
@@ -59,8 +74,13 @@ export default async function ExperiencesPage() {
         <EmptyState
           icon={ClipboardList}
           title="아직 등록한 경험이 없어요"
-          description="프로젝트·업무·활동을 하나씩 등록해 두면, 공고의 요구사항과 근거를 비교할 수 있어요."
-          action={newButton}
+          description="이력서를 올리면 AI가 프로젝트별 경험 초안을 만들어 드려요. 이력서가 없다면 직접 입력할 수도 있어요."
+          action={
+            <div className="flex flex-wrap gap-2">
+              {resumeButton}
+              {manualButton("직접 입력하기")}
+            </div>
+          }
         />
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
