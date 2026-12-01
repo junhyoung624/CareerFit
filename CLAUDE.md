@@ -77,3 +77,4 @@ supabase/migrations/       # SQL 마이그레이션
 - 작업 전 변경할 파일 목록과 계획을 먼저 보여주고 확인받기
 - 작업 후: `npm run lint`, `npm run build` 통과 확인 → PLAN.md 체크박스 체크 → 커밋 메시지 제안
 - 커밋 형식: `feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`
+- 노션 정리를 요청받으면 `docs/notion-log-guide.md` 형식 그대로 (개발 일지 · 트러블슈팅 · 결정 기록 3곳, 기존 디자인 유지, "코드로 설명하기" 포함)
