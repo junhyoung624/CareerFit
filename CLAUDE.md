@@ -12,7 +12,7 @@
 - LLM API: Google Gemini. 서버(Route Handler / Server Action)에서만 호출, 모델명은 `GEMINI_MODEL` 환경변수로 관리
 - 검증: zod (폼 입력, API 응답, LLM 출력 모두)
 - PDF 텍스트 추출: 서버에서 처리 (unpdf 또는 pdf-parse)
-- 채용공고 목록: 공식 API만 사용 (사람인 Open API 또는 로켓펀치 Open API). 크롤링 금지.
+- 채용공고: 사용자가 공고 URL 또는 본문을 직접 입력. 외부 공고 API·크롤링·공고 목록 탐색 없음 (로켓펀치 Open API 반려, 2026-12-01)
 - 배포: Vercel
 
 ## 폴더 구조
@@ -23,14 +23,14 @@ src/
     onboarding/            # 직군 선택
     resume/                # 이력서 PDF 업로드·텍스트 미리보기
     experiences/           # 경험 등록·목록·수정
-    jobs/                  # 공고 탐색(목록) · [id] 상세
+    jobs/                  # 내 공고 목록 · new(공고 가져오기) · [id] 상세
     analyses/[id]/         # 분석 결과
     api/                   # Route Handlers
   components/
     ui/                    # 버튼, 인풋, 카드, 스켈레톤, 빈 상태, 에러 박스
   lib/
     supabase/              # client.ts, server.ts
-    jobs/                  # 공고 소스 어댑터 (JobSource 인터페이스)
+    jobs/                  # 공고 URL fetch · 본문 추출 · 스키마
     llm/                   # LLM 호출, 프롬프트, 출력 스키마
     pdf/                   # PDF 텍스트 추출
   types/
@@ -41,25 +41,18 @@ supabase/migrations/       # SQL 마이그레이션
 - `profiles` (id = auth.uid, display_name, job_category, created_at) — 회원가입 시 트리거로 자동 생성 (이름: 이메일 가입 폼 또는 구글 계정). 이름·직군이 없으면 /onboarding
 - `experiences` (id, user_id, title, job_category, role, tools text[], problem, solution, result, evidence_url, created_at, updated_at)
 - `resumes` (id, user_id unique, file_path, file_name, extracted_text, created_at) — 사용자당 1개, 다시 올리면 교체. 원본 PDF는 비공개 Storage 버킷 `resumes`의 `{user_id}/{uuid}.pdf`, 브라우저가 Storage로 직접 업로드(Vercel 4.5MB 요청 제한 때문)
-- `job_postings` (id, user_id, source, external_id, url, title, company, summary jsonb, raw_text, created_at)
+- `job_postings` (id, user_id, source, external_id, url, title, company, summary jsonb, raw_text, created_at) — source: `url`(URL에서 본문 추출) / `pdf`(공고 인쇄 PDF에서 추출) / `paste`(직접 붙여넣기) / `image`(이미지 OCR, W3-1 이후) / `sample`(예시 공고). 마이그레이션 0004·0005. 공고 PDF는 비공개 버킷 `job-pdfs`에 임시 업로드 후 글자 추출 즉시 삭제
 - `analyses` (id, user_id, job_posting_id, status(pending|done|failed), result jsonb, error, created_at, updated_at)
 - `job_category` 코드: `dev` / `design` / `marketing` / `planning` / `sales_office` (`src/types/job-category.ts`)
 - 모든 테이블에 RLS: `user_id = auth.uid()` 인 행만 읽기/쓰기
 
-## 공고 소스 어댑터
-```ts
-interface JobSource {
-  search(params: { keyword: string; jobCategory: string; page: number }): Promise<JobSummary[]>;
-  getDetail(externalId: string): Promise<JobSummary>;
-}
-```
-- `mockSource` (로컬 JSON) → `saraminSource` 또는 `rocketpunchSource` 순서로 구현
-- API 키 승인 전에도 mock으로 개발이 막히지 않게 할 것
-
 ## 공고 본문 확보 규칙
-1. 목록·요약은 공식 API 데이터 사용
-2. "이 공고로 분석하기" 클릭 → 서버에서 공고 URL 1건 fetch 시도
-3. 실패/이미지 공고/본문 부족 → 사용자에게 붙여넣기 입력창 표시 (API 요약 정보는 미리 채워둠)
+1. 사용자가 공고 URL 입력 → 서버에서 그 URL 1건만 fetch (사용자 요청 시에만, 자동 수집·반복 요청 없음)
+2. fetch 안전 장치: http/https만 허용, 내부·사설 IP 차단(SSRF 방지), 타임아웃, 응답 크기 제한
+3. URL 실패(대부분의 사이트: JS 렌더링·접속 차단·요약만 제공) → 공고 PDF 업로드 안내 (Ctrl+P → PDF로 저장). 2026-12-01 테스트: URL로 본문이 나오는 곳은 원티드·점핏뿐
+4. PDF: unpdf로 글자 추출 → 쪽마다 반복되는 줄(머리말·사이드바) 제거 → 이어 붙은 다른 공고 잘라냄 → 로그인 이름 가림. 글자가 없으면(이미지 공고) 직접 입력 안내
+5. 복사가 되는 공고는 붙여넣기도 가능 (보조 경로)
+6. 사용자가 본문을 확인·수정한 뒤 `job_postings`에 저장. 저장된 공고는 본인만 볼 수 있음(RLS), 다른 사용자에게 노출하지 않음
 
 ## AI 분석 원칙 (가장 중요)
 - 매칭 결과는 반드시 3단계로 구분: `confirmed`(확인된 근거) / `needs_check`(추가 확인 필요) / `missing`(정보 부족)

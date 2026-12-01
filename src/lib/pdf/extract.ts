@@ -42,7 +42,8 @@ export async function extractPdfText(bytes: Uint8Array) {
   }
 
   const text = normalizeText(pages.join("\n\n")).slice(0, MAX_TEXT_LENGTH);
-  return { text, totalPages };
+  // pages: 쪽별 텍스트 (공고 PDF에서 쪽마다 반복되는 머리말·사이드바를 찾을 때 사용)
+  return { text, totalPages, pages: pages.map(normalizeText) };
 }
 
 /** 줄 끝 공백 정리, 빈 줄은 최대 1줄. DB(text)에 넣을 수 없는 NULL 문자 제거 */
