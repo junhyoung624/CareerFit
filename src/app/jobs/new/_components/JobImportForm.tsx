@@ -2,7 +2,6 @@
 
 import {
   useActionState,
-  useEffect,
   useRef,
   useState,
   useTransition,
@@ -22,25 +21,23 @@ import { Button } from "@/components/ui/Button";
 import { ErrorBox } from "@/components/ui/ErrorBox";
 import { Input } from "@/components/ui/Input";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { Textarea } from "@/components/ui/Textarea";
 import { cn } from "@/lib/cn";
 import { PASTE_NOTICE } from "@/lib/jobs/notices";
 import {
-  JOB_TEXT_MAX,
-  JOB_TEXT_MIN,
   type JobDraft,
   type JobImportMethod,
   type JobImportNotice,
   type JobPostingFormValues,
 } from "@/lib/jobs/schema";
 import { importJobFromUrl, saveJobPosting } from "../../actions";
+import { JobPostingFields } from "../../_components/JobPostingFields";
 import { JobPdfUpload } from "./JobPdfUpload";
 
 /**
  * 공고 가져오기 화면의 흐름
  *   시작: ① URL (원티드·점핏 등) ② 안 되면 공고 PDF ③ 복사되는 공고는 직접 붙여넣기
  *   확인: [결과 안내 카드] → [다른 방법으로 다시 가져오기 탭] → [제목·회사·본문 확인 폼] → 저장
- *   완료: 저장된 공고 안내 → "다른 공고 가져오기"
+ *   완료: 서버가 저장한 공고의 상세(/jobs/[id])로 이동
  *
  * 세 경로 모두 결과를 같은 모양(JobDraft)으로 만들어 확인 단계에 넘깁니다.
  * 확인 단계에서도 언제든 다른 방법으로 다시 가져올 수 있어서 "처음부터 다시"를 누를 필요가 없습니다.
@@ -73,7 +70,6 @@ function ImportFlow({
 }) {
   // version: 초안이 바뀔 때마다 확인 폼·탭을 새로 만들기 위한 key
   const [draft, setDraft] = useState<{ value: JobDraft; version: number }>();
-  const [saved, setSaved] = useState<{ title: string }>();
   const [retrying, startRetry] = useTransition();
   // 확인 폼의 "지금 입력된 값"을 다시 가져오기 직전에 읽기 위한 ref
   const formRef = useRef<HTMLFormElement>(null);
@@ -98,8 +94,6 @@ function ImportFlow({
     notice: PASTE_NOTICE,
     values: { ...base, source: "paste", rawText: "" },
   });
-
-  if (saved) return <SavedPanel title={saved.title} onRestart={onRestart} />;
 
   // ── 시작 화면 ──
   if (!draft) {
@@ -158,7 +152,6 @@ function ImportFlow({
         key={`form-${draft.version}`}
         formRef={formRef}
         draft={draft.value}
-        onSaved={setSaved}
         onRestart={onRestart}
       />
     </div>
@@ -453,26 +446,18 @@ function UrlForm({
 function ConfirmForm({
   formRef,
   draft,
-  onSaved,
   onRestart,
 }: {
   /** 부모가 "지금 입력된 값"을 읽을 수 있게 form 요소를 연결 */
   formRef: RefObject<HTMLFormElement | null>;
   draft: JobDraft;
-  onSaved: (saved: { title: string }) => void;
   onRestart: () => void;
 }) {
+  // 저장에 성공하면 서버가 상세 화면으로 redirect → 여기로는 실패했을 때만 상태가 돌아옴
   const [state, formAction] = useActionState(saveJobPosting, {});
-  const saved = state.saved;
-  // 저장 성공을 부모에 알림 (렌더 중에 부모 상태를 바꾸면 안 되므로 effect에서)
-  useEffect(() => {
-    if (saved) onSaved({ title: saved.title });
-  }, [saved, onSaved]);
 
   // 저장 검증 실패로 돌아온 값이 있으면 그걸 우선 (사용자가 고친 내용 유지)
   const values = state.values ?? draft.values;
-  const err = (field: keyof JobPostingFormValues) =>
-    state.fieldErrors?.[field]?.[0];
 
   return (
     <form
@@ -486,47 +471,7 @@ function ConfirmForm({
       {/* 검증 실패 후 돌아온 값으로 입력칸을 다시 그리기 위한 key */}
       <div key={JSON.stringify(values)} className="flex flex-col gap-5">
         <input type="hidden" name="source" value={values.source} />
-        <Input
-          label="공고 제목"
-          name="title"
-          required
-          maxLength={200}
-          placeholder="예: 프론트엔드 개발자 (React)"
-          hint="목록과 분석 결과에서 공고를 구분하는 이름이에요."
-          defaultValue={values.title}
-          error={err("title")}
-        />
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Input
-            label="회사명"
-            name="company"
-            maxLength={100}
-            defaultValue={values.company}
-            error={err("company")}
-          />
-          <Input
-            label="공고 주소"
-            name="url"
-            type="url"
-            inputMode="url"
-            maxLength={2000}
-            placeholder="https://"
-            hint="있으면 나중에 원문으로 바로 갈 수 있어요."
-            defaultValue={values.url}
-            error={err("url")}
-          />
-        </div>
-        <Textarea
-          label="공고 본문"
-          name="rawText"
-          required
-          rows={16}
-          maxLength={JOB_TEXT_MAX}
-          placeholder="주요 업무, 자격 요건, 우대 사항 등 공고 내용을 붙여넣어 주세요."
-          hint={`${JOB_TEXT_MIN}자 이상. 공고와 무관한 글이 섞여 있어도 저장할 수 있어요.`}
-          defaultValue={values.rawText}
-          error={err("rawText")}
-        />
+        <JobPostingFields values={values} errors={state.fieldErrors} />
       </div>
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -540,31 +485,6 @@ function ConfirmForm({
 }
 
 // ── 기타 ────────────────────────────────────────────────────
-
-function SavedPanel({
-  title,
-  onRestart,
-}: {
-  title: string;
-  onRestart: () => void;
-}) {
-  return (
-    // 카드는 가로를 꽉 채우고 버튼만 왼쪽 정렬 (items-start면 카드가 글자 폭만큼 좁아짐)
-    <div className="flex flex-col gap-4 [&>button]:self-start">
-      <ResultCard
-        notice={{
-          tone: "success",
-          title: "공고를 저장했어요",
-          description: title,
-        }}
-        retrying={false}
-      />
-      <Button variant="secondary" onClick={onRestart}>
-        다른 공고 가져오기
-      </Button>
-    </div>
-  );
-}
 
 function Divider({ label }: { label: string }) {
   return (

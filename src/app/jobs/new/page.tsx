@@ -3,6 +3,8 @@ import { Container } from "@/components/layout/Container";
 import { Card } from "@/components/ui/Card";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { JobImportForm } from "./_components/JobImportForm";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 
 export const metadata: Metadata = { title: "공고 가져오기" };
 
@@ -11,6 +13,12 @@ export default async function NewJobPage() {
 
   return (
     <Container className="flex flex-col gap-6 py-8 sm:py-12">
+      <Link
+        href="/jobs"
+        className="inline-flex items-center gap-1 self-start text-sm text-fg-muted hover:text-fg"
+      >
+        <ArrowLeft className="size-4" aria-hidden />내 공고
+      </Link>
       <div className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">
           공고 가져오기

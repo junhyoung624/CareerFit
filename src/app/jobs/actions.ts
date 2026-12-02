@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getMyProfile, requireUser } from "@/lib/auth/session";
 import { extractJob, looksLikeJobPosting } from "@/lib/jobs/extract";
@@ -17,11 +18,14 @@ import {
   JOB_PDF_BUCKET,
   JOB_PDF_MAX_BYTES,
   jobPdfInputSchema,
+  jobPostingEditSchema,
   jobPostingSchema,
   jobUrlSchema,
   type JobDraft,
   type JobImportNotice,
   type JobImportResult,
+  type JobPostingEditState,
+  type JobPostingFieldValues,
   type JobPostingFormState,
   type JobPostingFormValues,
 } from "@/lib/jobs/schema";
@@ -35,6 +39,9 @@ import { createClient } from "@/lib/supabase/server";
  * - importJobFromPdf: 브라우저가 Storage에 올린 공고 PDF에서 글자 추출 (원본은 바로 삭제)
  *   → 둘 다 DB에는 아직 저장하지 않고, 확인 단계에 채울 초안(JobDraft)만 돌려줍니다.
  * - saveJobPosting: 사용자가 확인·수정한 값을 job_postings에 저장
+ * W2-3 (내 공고 목록·상세):
+ * - updateJobPosting: 저장한 공고의 제목·회사·주소·본문 수정 (source는 그대로)
+ * - deleteJobPosting: 공고 삭제 (이 공고의 분석 기록도 DB cascade로 함께 삭제)
  */
 
 export async function importJobFromUrl(
@@ -214,7 +221,7 @@ export async function saveJobPosting(
       company: parsed.data.company,
       raw_text: parsed.data.rawText,
     })
-    .select("id, title")
+    .select("id")
     .single();
 
   if (error) {
@@ -224,7 +231,80 @@ export async function saveJobPosting(
     };
   }
 
-  // W2-3에서 /jobs(내 공고 목록)를 만들면 이 경로가 새 데이터를 다시 읽고, 저장 후 그쪽으로 이동하게 바꿀 예정
+  // 목록이 새 데이터를 다시 읽게 하고, 방금 저장한 공고 상세로 이동
   revalidatePath("/jobs");
-  return { saved: { id: data.id, title: data.title } };
+  redirect(`/jobs/${data.id}`);
+}
+
+function readEditForm(formData: FormData): JobPostingFieldValues {
+  return {
+    url: formText(formData, "url"),
+    title: formText(formData, "title"),
+    company: formText(formData, "company"),
+    rawText: formText(formData, "rawText"),
+  };
+}
+
+/** 수정: id는 .bind(null, id)로 미리 묶어서 폼에 전달합니다. */
+export async function updateJobPosting(
+  id: string,
+  _prev: JobPostingEditState,
+  formData: FormData,
+): Promise<JobPostingEditState> {
+  await requireUser();
+
+  const values = readEditForm(formData);
+  if (!z.uuid().safeParse(id).success) {
+    return { formError: "잘못된 요청입니다.", values };
+  }
+  const parsed = jobPostingEditSchema.safeParse(values);
+  if (!parsed.success) {
+    return { fieldErrors: z.flattenError(parsed.error).fieldErrors, values };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("job_postings")
+    .update({
+      url: parsed.data.url,
+      title: parsed.data.title,
+      company: parsed.data.company,
+      raw_text: parsed.data.rawText,
+    })
+    .eq("id", id)
+    .select("id");
+
+  // RLS 때문에 남의 공고면 0행이 수정됩니다 (에러가 아님) → 행 수까지 확인
+  if (error || data.length === 0) {
+    return {
+      formError: "저장하지 못했습니다. 이미 삭제된 공고일 수 있어요.",
+      values,
+    };
+  }
+
+  revalidatePath("/jobs");
+  revalidatePath(`/jobs/${id}`);
+  redirect(`/jobs/${id}`);
+}
+
+export async function deleteJobPosting(
+  id: string,
+): Promise<{ error?: string }> {
+  await requireUser();
+  if (!z.uuid().safeParse(id).success) return { error: "잘못된 요청입니다." };
+
+  // analyses.job_posting_id가 on delete cascade라 이 공고의 분석 기록도 함께 지워집니다.
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("job_postings")
+    .delete()
+    .eq("id", id)
+    .select("id");
+
+  if (error || data.length === 0) {
+    return { error: "삭제하지 못했습니다. 잠시 후 다시 시도해 주세요." };
+  }
+
+  revalidatePath("/jobs");
+  redirect("/jobs");
 }

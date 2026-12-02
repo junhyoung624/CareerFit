@@ -109,6 +109,33 @@ export const jobPostingSchema = z.object({
 export type JobPostingInput = z.infer<typeof jobPostingSchema>;
 export type JobPostingField = keyof z.input<typeof jobPostingSchema>;
 
+/**
+ * 수정(W2-3): 제목·회사·주소·본문만 고칠 수 있음.
+ * source(어디서 가져왔는지)는 본문을 고쳐도 바뀌지 않으므로 빼고 검증합니다.
+ * → sample·image 공고도 같은 스키마로 수정 가능
+ */
+export const jobPostingEditSchema = jobPostingSchema.omit({ source: true });
+export type JobPostingEditField = keyof z.input<typeof jobPostingEditSchema>;
+
+/** job_postings.source 값 (DB check 제약과 같게: 마이그레이션 0005) */
+export const JOB_SOURCES = ["url", "pdf", "paste", "image", "sample"] as const;
+export type JobSource = (typeof JOB_SOURCES)[number];
+
+/** 목록·상세에 보여줄 "가져온 방식" 이름 */
+export const JOB_SOURCE_LABELS: Record<JobSource, string> = {
+  url: "URL",
+  pdf: "PDF",
+  paste: "직접 입력",
+  image: "이미지",
+  sample: "예시 공고",
+};
+
+/** DB에서 온 문자열(타입상 string)을 라벨로. 모르는 값이면 그대로 보여줌 */
+export function jobSourceLabel(source: string) {
+  const known = JOB_SOURCES.find((s) => s === source);
+  return known ? JOB_SOURCE_LABELS[known] : source;
+}
+
 /** 폼에 채울 값 (검증 전, 사용자가 보는 그대로) */
 export type JobPostingFormValues = {
   source: JobPostingInput["source"];
@@ -151,10 +178,19 @@ export type JobDraft = {
 export type JobImportResult =
   { ok: true; draft: JobDraft } | { ok: false; error: string };
 
-/** 저장 결과 */
+/** 저장 결과 (성공하면 서버가 /jobs/[id]로 redirect하므로 실패했을 때만 값이 돌아옴) */
 export type JobPostingFormState = {
   fieldErrors?: Partial<Record<JobPostingField, string[]>>;
   formError?: string;
   values?: JobPostingFormValues;
-  saved?: { id: string; title: string };
+};
+
+/** 입력칸(제목·회사·주소·본문)에 채울 값: 가져오기 확인 폼과 수정 폼이 함께 씀 */
+export type JobPostingFieldValues = Omit<JobPostingFormValues, "source">;
+
+/** 수정 결과 */
+export type JobPostingEditState = {
+  fieldErrors?: Partial<Record<JobPostingEditField, string[]>>;
+  formError?: string;
+  values?: JobPostingFieldValues;
 };
