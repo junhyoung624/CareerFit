@@ -13,6 +13,7 @@ import {
   urlSuccessNotice,
 } from "@/lib/jobs/notices";
 import { cleanJobPdf } from "@/lib/jobs/pdf-text";
+import { SAMPLE_JOBS, sampleJobIdSchema } from "@/lib/jobs/samples";
 import { FetchPageError, fetchPublicHtml } from "@/lib/jobs/safe-fetch";
 import {
   JOB_PDF_BUCKET,
@@ -42,6 +43,8 @@ import { createClient } from "@/lib/supabase/server";
  * W2-3 (내 공고 목록·상세):
  * - updateJobPosting: 저장한 공고의 제목·회사·주소·본문 수정 (source는 그대로)
  * - deleteJobPosting: 공고 삭제 (이 공고의 분석 기록도 DB cascade로 함께 삭제)
+ * W2-4 (예시 공고):
+ * - copySampleJob: 가상 예시 공고를 내 공고로 복사 (source=sample)
  */
 
 export async function importJobFromUrl(
@@ -307,4 +310,71 @@ export async function deleteJobPosting(
 
   revalidatePath("/jobs");
   redirect("/jobs");
+}
+
+/**
+ * 예시 공고를 내 공고로 복사하고 상세로 이동.
+ * 브라우저는 예시 id만 보냅니다. 제목·본문은 서버가 samples.ts에서 꺼내므로
+ * 요청을 조작해도 우리가 만든 예시 3개 중 하나를 고르는 것 외에는 할 수 없습니다.
+ */
+export async function copySampleJob(
+  rawId: string,
+): Promise<{ error?: string }> {
+  await requireUser();
+  const parsed = sampleJobIdSchema.safeParse(rawId);
+  if (!parsed.success) return { error: "잘못된 요청입니다." };
+  const sample = SAMPLE_JOBS[parsed.data];
+
+  const supabase = await createClient();
+  // 같은 예시는 한 번만: unique (user_id, source, external_id) 제약 + external_id = 예시 id
+  const findExisting = () =>
+    supabase
+      .from("job_postings")
+      .select("id")
+      .eq("source", "sample")
+      .eq("external_id", sample.id)
+      .maybeSingle();
+
+  const existing = await findExisting();
+  if (existing.error) {
+    return {
+      error: "예시 공고를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+
+  let jobId = existing.data?.id;
+  if (!jobId) {
+    const { data, error } = await supabase
+      .from("job_postings")
+      .insert({
+        source: "sample",
+        external_id: sample.id,
+        url: null,
+        title: sample.title,
+        company: sample.company,
+        raw_text: sample.rawText,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      // 23505 = unique 위반: 버튼을 거의 동시에 두 번 누른 경우 → 먼저 저장된 공고로
+      if (error.code !== "23505") {
+        return {
+          error: "예시 공고를 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        };
+      }
+      jobId = (await findExisting()).data?.id;
+      if (!jobId) {
+        return {
+          error: "예시 공고를 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        };
+      }
+    } else {
+      jobId = data.id;
+    }
+  }
+
+  revalidatePath("/jobs");
+  redirect(`/jobs/${jobId}`);
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, Pencil, Sparkles } from "lucide-react";
+import { ArrowLeft, ExternalLink, Info, Pencil, Sparkles } from "lucide-react";
 import { z } from "zod";
 import { Container } from "@/components/layout/Container";
 import { Button, buttonStyles } from "@/components/ui/Button";
@@ -68,6 +68,16 @@ export default async function JobDetailPage(props: PageProps<"/jobs/[id]">) {
           <DeleteJobButton id={job.id} title={job.title} />
         </div>
       </div>
+
+      {job.source === "sample" && (
+        <div className="flex gap-3 rounded-card border border-line bg-paper p-4 text-sm">
+          <Info className="mt-0.5 size-4 shrink-0 text-fg-muted" aria-hidden />
+          <p className="text-fg-muted">
+            <span className="font-medium text-fg">예시 공고</span> · 체험용으로
+            만든 가상의 회사·공고예요. 실제로 지원할 수는 없어요.
+          </p>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         {/* W3-2에서 공고 분석으로 연결 */}

@@ -8,11 +8,12 @@ import { ErrorBox } from "@/components/ui/ErrorBox";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { JobCard } from "../_components/JobCard";
+import { SampleJobSection } from "../_components/SampleJobSection";
 
 export const metadata: Metadata = { title: "내 공고" };
 
 export default async function JobsPage() {
-  await requireOnboardedUser("/jobs");
+  const { profile } = await requireOnboardedUser("/jobs");
 
   // RLS 덕분에 where user_id 조건 없이도 내 공고만 조회됩니다.
   // 목록에는 본문(raw_text)이 필요 없으므로 가져오지 않음 (공고 하나에 수천 자)
@@ -53,8 +54,15 @@ export default async function JobsPage() {
         <EmptyState
           icon={BriefcaseBusiness}
           title="아직 저장한 공고가 없어요"
-          description="지원하고 싶은 공고의 주소를 넣거나, 공고 페이지를 PDF로 저장해 올리면 내 경험과 맞춰 볼 수 있어요."
-          action={importButton}
+          description="지원하고 싶은 공고의 주소를 넣거나, 공고 페이지를 PDF로 저장해 올리면 내 경험과 맞춰 볼 수 있어요. 아직 고른 공고가 없다면 예시 공고로 먼저 체험해 보세요."
+          action={
+            <div className="flex flex-col gap-6">
+              <div>{importButton}</div>
+              <div className="border-t border-line pt-5">
+                <SampleJobSection jobCategory={profile.job_category} />
+              </div>
+            </div>
+          }
         />
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">

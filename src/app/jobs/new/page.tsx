@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Container } from "@/components/layout/Container";
 import { Card } from "@/components/ui/Card";
 import { requireOnboardedUser } from "@/lib/auth/session";
+import { SampleJobSection } from "../_components/SampleJobSection";
 import { JobImportForm } from "./_components/JobImportForm";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -9,7 +10,7 @@ import { ArrowLeft } from "lucide-react";
 export const metadata: Metadata = { title: "공고 가져오기" };
 
 export default async function NewJobPage() {
-  const { user } = await requireOnboardedUser("/jobs/new");
+  const { user, profile } = await requireOnboardedUser("/jobs/new");
 
   return (
     <Container className="flex flex-col gap-6 py-8 sm:py-12">
@@ -31,6 +32,10 @@ export default async function NewJobPage() {
       <Card padding="lg" className="max-w-3xl">
         {/* userId: PDF를 Storage의 본인 폴더({userId}/...)에 올리기 위해 필요 */}
         <JobImportForm userId={user.id} />
+      </Card>
+      {/* 지원할 공고를 아직 못 골랐을 때의 보조 경로 */}
+      <Card className="max-w-3xl">
+        <SampleJobSection jobCategory={profile.job_category} />
       </Card>
     </Container>
   );

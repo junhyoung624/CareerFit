@@ -33,7 +33,7 @@ export function EmptyState({
           <p className="max-w-prose text-sm text-fg-muted">{description}</p>
         )}
       </div>
-      {action && <div className="mt-1">{action}</div>}
+      {action && <div className="mt-1 self-stretch">{action}</div>}
     </div>
   );
 }
