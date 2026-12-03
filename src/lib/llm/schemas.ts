@@ -1,0 +1,98 @@
+import { z } from "zod";
+import { MATCH_STATUSES } from "@/types/match";
+
+/**
+ * LLM 출력 스키마 (W3-1).
+ *
+ * - Gemini에 "이 모양으로 답해" 하고 보내는 설명서(JSON Schema)도 이 zod 스키마에서 만듭니다.
+ *   → 요청할 때 쓰는 모양과 검사할 때 쓰는 모양이 항상 같음 (한쪽만 고쳐서 어긋나는 일이 없음)
+ * - `.describe()` 문구는 JSON Schema의 description으로 들어가 Gemini가 각 칸의 뜻을 이해하는 데 쓰입니다.
+ * - 화면(클라이언트 컴포넌트)에서도 타입을 쓰므로 server-only가 아닙니다.
+ *   비밀값이 없는 순수 스키마라 브라우저에 들어가도 괜찮습니다. (lib/jobs/schema.ts와 같은 이유)
+ */
+
+// ─── 1) JobAnalysis: 공고 분석 ───────────────────────────────
+
+/** 요구사항 하나 + 공고 원문 근거. 근거가 있어야 사람이 "AI가 지어냈는지" 확인할 수 있습니다. */
+export const jobRequirementSchema = z.object({
+  item: z.string().trim().min(1).describe("요구사항을 짧게 요약한 문구"),
+  evidence: z
+    .string()
+    .trim()
+    .min(1)
+    .describe(
+      "이 항목의 근거가 되는 공고 원문 문장. 고치지 말고 그대로 옮긴다.",
+    ),
+});
+
+export const EXPERIENCE_LEVELS = [
+  "entry", // 신입
+  "experienced", // 경력
+  "any", // 신입·경력 무관
+  "unspecified", // 공고에 언급 없음
+] as const;
+
+export const jobAnalysisSchema = z.object({
+  mainTasks: z.array(jobRequirementSchema).describe("주요 업무"),
+  requiredSkills: z.array(jobRequirementSchema).describe("필수 역량·자격 요건"),
+  preferredSkills: z
+    .array(jobRequirementSchema)
+    .describe("우대 역량·우대 사항"),
+  tools: z
+    .array(jobRequirementSchema)
+    .describe("공고에 이름이 나온 기술·도구 (예: React, Figma, GA4)"),
+  experience: z
+    .object({
+      level: z.enum(EXPERIENCE_LEVELS),
+      minYears: z
+        .number()
+        .int()
+        .min(0)
+        .nullable()
+        .describe("최소 경력 연차. 공고에 숫자가 없으면 null"),
+      evidence: z
+        .string()
+        .trim()
+        .min(1)
+        .nullable()
+        .describe("경력 조건의 공고 원문 문장. 언급이 없으면 null"),
+    })
+    .describe("경력 조건"),
+});
+
+export type JobRequirement = z.infer<typeof jobRequirementSchema>;
+export type ExperienceLevel = (typeof EXPERIENCE_LEVELS)[number];
+export type JobAnalysis = z.infer<typeof jobAnalysisSchema>;
+
+// ─── 2) MatchResult: 경험 매칭 (호출은 W3-3) ─────────────────
+
+export const matchEvidenceSchema = z.object({
+  experienceId: z.string().trim().min(1).describe("근거가 된 경험의 id"),
+  quote: z.string().trim().min(1).describe("그 경험에서 그대로 인용한 내용"),
+});
+
+/**
+ * 요구사항 하나에 대한 매칭 결과.
+ *
+ * "confirmed인데 근거가 없음", "없는 경험 id를 근거로 듦"은 여기서 거부하지 않습니다.
+ * 스키마에서 거부하면 응답 전체가 실패 → 재시도가 되는데, 그보다 W3-3 서버 후처리에서
+ * 해당 항목만 needs_check로 내리는 편이 결과를 살릴 수 있기 때문입니다.
+ * (스키마 = 모양 검사, 후처리 = 내용 검사로 역할을 나눔)
+ */
+export const matchItemSchema = z.object({
+  requirement: z.string().trim().min(1).describe("공고 요구사항"),
+  kind: z.enum(["required", "preferred"]).describe("필수 / 우대"),
+  status: z.enum(MATCH_STATUSES),
+  evidence: z
+    .array(matchEvidenceSchema)
+    .describe("confirmed일 때 반드시 1개 이상. 근거가 없으면 빈 배열"),
+  comment: z.string().trim().describe("판단 이유나 보완 방법을 한두 문장으로"),
+});
+
+export const matchResultSchema = z.object({
+  items: z.array(matchItemSchema),
+});
+
+export type MatchEvidence = z.infer<typeof matchEvidenceSchema>;
+export type MatchItem = z.infer<typeof matchItemSchema>;
+export type MatchResult = z.infer<typeof matchResultSchema>;

@@ -146,8 +146,11 @@ JSON 출력을 zod 스키마로 검증하고, 실패 시 1회 재시도, 타임�
 2) MatchResult: 요구사항별 status(confirmed/needs_check/missing), 근거(경험 id + 인용), 코멘트
 아직 화면은 만들지 말고, 테스트 스크립트로 실제 공고 1개를 분석해볼 수 있게 해줘.
 LLM에 보내기 전에 이메일·전화번호·본인 이름(profiles.display_name)을 마스킹하는 함수를 lib/llm에 만들어줘.
+Vitest를 설치하고, JobAnalysis / MatchResult zod 스키마 테스트를 작성해줘
+(정상 JSON 통과, 필드 누락·잘못된 status 거부). 마스킹 함수 테스트도 함께.
 ```
 **완료 기준**: 준비한 공고 3개로 스크립트 실행 → 스키마 통과, 공고별 분석 시간·토큰 사용량(usageMetadata) 측정·기록 (길면 W3-3에서 백그라운드 처리·스트리밍 검토)
+- 실행: `npm run llm:try` (예시 공고 3개) / `npm run llm:try -- 공고.txt` (직접 준비한 공고) · 기록: [docs/llm-measurements.md](docs/llm-measurements.md)
 
 ### W3-1b. 이력서 → 경험 초안 생성
 - [ ] 완료
@@ -175,6 +178,8 @@ job_postings 1건을 JobAnalysis로 분석하고 결과를 화면에 보여줘.
 공고 분석 결과 + 사용자의 experiences를 넣어 MatchResult를 생성해줘. (이력서 원문은 보내지 않음: 경험은 W3-1b에서 이미 정리됨)
 프롬프트에 CLAUDE.md의 AI 분석 원칙을 반영하고, 근거 없는 confirmed는 needs_check로 내리도록 서버에서 후처리.
 결과는 analyses에 저장.
+후처리 함수 테스트(Vitest): 근거 없는 confirmed가 needs_check로 바뀌는지,
+존재하지 않는 경험 id를 근거로 든 경우 처리되는지.
 ```
 **완료 기준**: 내 경험에 없는 기술이 confirmed로 나오지 않음
 
