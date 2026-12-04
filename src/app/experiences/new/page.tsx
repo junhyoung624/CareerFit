@@ -13,13 +13,13 @@ export default async function NewExperiencePage() {
   const { profile } = await requireOnboardedUser("/experiences/new");
 
   return (
-    <Container className="flex flex-col gap-6 py-8 sm:py-12">
+    <Container size="narrow" className="flex flex-col gap-6 py-8 sm:py-12">
       <Link
-          href="/experiences"
-          className="inline-flex w-fit items-center gap-1 text-sm text-fg-muted hover:text-fg"
-        >
-          <ArrowLeft className="size-4" aria-hidden />내 경험으로
-        </Link>
+        href="/experiences"
+        className="inline-flex w-fit items-center gap-1 text-sm text-fg-muted hover:text-fg"
+      >
+        <ArrowLeft className="size-4" aria-hidden />내 경험으로
+      </Link>
 
       <div className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">
@@ -29,7 +29,7 @@ export default async function NewExperiencePage() {
           경험명과 직무만 있으면 저장할 수 있어요.
         </p>
       </div>
-      <Card padding="lg" className="max-w-3xl">
+      <Card padding="lg">
         <ExperienceForm
           action={createExperience}
           submitLabel="저장"
@@ -39,10 +39,11 @@ export default async function NewExperiencePage() {
             jobCategory: profile.job_category ?? "",
             role: "",
             tools: [],
+            work: "",
             problem: "",
             solution: "",
             result: "",
-            evidenceUrl: "",
+            evidenceUrls: [],
           }}
         />
       </Card>

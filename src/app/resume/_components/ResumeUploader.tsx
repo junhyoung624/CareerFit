@@ -50,7 +50,7 @@ export function ResumeUploader({
     if (
       hasResume &&
       !window.confirm(
-        "기존 이력서를 새 파일로 교체할까요?\n기존 파일과 추출 텍스트는 삭제돼요.",
+        "기존 이력서를 새 파일로 교체할까요?\n기존 파일·추출 텍스트와 아직 저장하지 않은 경험 초안은 삭제돼요.\n이미 저장한 경험은 그대로 남아요.",
       )
     ) {
       return;

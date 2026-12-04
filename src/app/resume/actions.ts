@@ -71,6 +71,9 @@ export async function processResume(input: {
       file_name: fileName,
       extracted_text: text || null,
       created_at: new Date().toISOString(), // 교체 시 "올린 날짜"도 새로
+      // 초안은 옛 이력서에서 나온 것 → 교체하면 비움 (이미 저장한 경험은 그대로)
+      drafts: null,
+      drafts_created_at: null,
     },
     { onConflict: "user_id" },
   );

@@ -8,6 +8,8 @@ import { JOB_CATEGORIES } from "@/types/job-category";
  */
 
 export const TOOLS_MAX = 20;
+/** 증빙 링크 최대 개수 (DB check 제약과 같게, 0008) */
+export const EVIDENCE_URLS_MAX = 5;
 export const TOOL_MAX_LENGTH = 30;
 
 const optionalText = (max: number, label: string) =>
@@ -54,18 +56,30 @@ export const experienceSchema = z.object({
           index,
       ),
     ),
+  work: optionalText(2000, "한 일"),
   problem: optionalText(2000, "문제"),
   solution: optionalText(2000, "해결 과정"),
   result: optionalText(2000, "성과"),
-  evidenceUrl: z
-    .string()
-    .trim()
-    .max(500, "링크가 너무 길어요.")
-    .refine(
-      (value) => value === "" || isHttpUrl(value),
-      "http:// 또는 https://로 시작하는 주소를 입력해 주세요.",
-    )
-    .transform((value) => (value === "" ? null : value)),
+  // 빈 입력칸은 버리고, 같은 링크는 한 번만 → 그다음에 형식·개수 검사
+  evidenceUrls: z
+    .array(z.string().trim())
+    .transform((urls) => [...new Set(urls.filter((url) => url !== ""))])
+    .pipe(
+      z
+        .array(
+          z
+            .string()
+            .max(500, "링크가 너무 길어요.")
+            .refine(
+              isHttpUrl,
+              "http:// 또는 https://로 시작하는 주소를 입력해 주세요.",
+            ),
+        )
+        .max(
+          EVIDENCE_URLS_MAX,
+          `링크는 ${EVIDENCE_URLS_MAX}개까지 넣을 수 있어요.`,
+        ),
+    ),
 });
 
 export type ExperienceInput = z.infer<typeof experienceSchema>;
@@ -77,10 +91,11 @@ export type ExperienceFormValues = {
   jobCategory: string;
   role: string;
   tools: string[];
+  work: string;
   problem: string;
   solution: string;
   result: string;
-  evidenceUrl: string;
+  evidenceUrls: string[];
 };
 
 export type ExperienceFormState = {

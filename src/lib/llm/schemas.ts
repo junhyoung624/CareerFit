@@ -96,3 +96,58 @@ export const matchResultSchema = z.object({
 export type MatchEvidence = z.infer<typeof matchEvidenceSchema>;
 export type MatchItem = z.infer<typeof matchItemSchema>;
 export type MatchResult = z.infer<typeof matchResultSchema>;
+
+// ─── 3) ExperienceDraft: 이력서 → 경험 초안 (W3-1b) ──────────
+
+/**
+ * 경험 초안 하나. 칸 이름은 경험 폼(ExperienceFormValues)과 같게 맞춰
+ * 사용자가 "검토하고 저장"을 누르면 그대로 폼에 채워집니다.
+ *
+ * - 이력서에 없는 칸은 null이 아니라 빈 문자열("")로 받습니다 → 폼의 빈 입력칸과 같은 값
+ * - 직무(jobCategory)는 AI에게 묻지 않습니다: 추측이 들어갈 수 있어 온보딩의 내 직군을 기본값으로 씀
+ * - evidence(이력서 원문 근거)는 저장용이 아니라 사용자가 초안을 원문과 대조하는 용도
+ * - 길이·개수 제한(.max)은 일부러 넣지 않습니다: Gemini가 "스키마가 너무 복잡하다"(400)고 거부함.
+ *   제한은 후처리(lib/experiences/drafts.ts)에서 자르고, 저장할 때 경험 폼 스키마가 한 번 더 검사합니다.
+ */
+export const experienceDraftSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("경험명: 프로젝트·업무·활동 이름. 이력서에 적힌 이름을 그대로"),
+  role: z.string().trim().describe("맡은 역할. 이력서에 없으면 빈 문자열"),
+  tools: z
+    .array(z.string().trim().min(1))
+    .describe("이 경험에 대해 이력서가 직접 적은 기술·도구 이름만"),
+  work: z
+    .string()
+    .trim()
+    .describe("한 일: 무엇을 만들고 어떤 기술로 무엇을 구현했는지"),
+  problem: z
+    .string()
+    .trim()
+    .describe("이력서가 직접 적은 문제·어려움. 없으면 빈 문자열"),
+  solution: z
+    .string()
+    .trim()
+    .describe("그 문제를 해결한 방법. problem이 비어 있으면 빈 문자열"),
+  result: z
+    .string()
+    .trim()
+    .describe("성과. 이력서에 적힌 성과만, 없으면 빈 문자열"),
+  evidence: z
+    .array(z.string().trim().min(1))
+    .min(1)
+    .describe(
+      "이 경험의 근거가 되는 이력서 원문 문장(또는 줄). 고치지 말고 그대로",
+    ),
+});
+
+export const experienceDraftsResultSchema = z.object({
+  drafts: z.array(experienceDraftSchema),
+});
+
+export type ExperienceDraft = z.infer<typeof experienceDraftSchema>;
+export type ExperienceDraftsResult = z.infer<
+  typeof experienceDraftsResultSchema
+>;

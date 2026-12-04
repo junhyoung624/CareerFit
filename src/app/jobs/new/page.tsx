@@ -13,7 +13,7 @@ export default async function NewJobPage() {
   const { user, profile } = await requireOnboardedUser("/jobs/new");
 
   return (
-    <Container className="flex flex-col gap-6 py-8 sm:py-12">
+    <Container size="narrow" className="flex flex-col gap-6 py-8 sm:py-12">
       <Link
         href="/jobs"
         className="inline-flex items-center gap-1 self-start text-sm text-fg-muted hover:text-fg"
@@ -29,12 +29,12 @@ export default async function NewJobPage() {
           주세요. 저장한 공고는 나만 볼 수 있어요.
         </p>
       </div>
-      <Card padding="lg" className="max-w-3xl">
+      <Card padding="lg">
         {/* userId: PDF를 Storage의 본인 폴더({userId}/...)에 올리기 위해 필요 */}
         <JobImportForm userId={user.id} />
       </Card>
       {/* 지원할 공고를 아직 못 골랐을 때의 보조 경로 */}
-      <Card className="max-w-3xl">
+      <Card>
         <SampleJobSection jobCategory={profile.job_category} />
       </Card>
     </Container>

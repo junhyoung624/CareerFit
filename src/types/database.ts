@@ -25,6 +25,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error?: string | null
@@ -58,7 +59,7 @@ export type Database = {
       experiences: {
         Row: {
           created_at: string
-          evidence_url: string | null
+          evidence_urls: string[]
           id: string
           job_category: string
           problem: string | null
@@ -69,10 +70,12 @@ export type Database = {
           tools: string[]
           updated_at: string
           user_id: string
+          work: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          evidence_url?: string | null
+          evidence_urls?: string[]
           id?: string
           job_category: string
           problem?: string | null
@@ -83,10 +86,11 @@ export type Database = {
           tools?: string[]
           updated_at?: string
           user_id?: string
+          work?: string | null
         }
         Update: {
           created_at?: string
-          evidence_url?: string | null
+          evidence_urls?: string[]
           id?: string
           job_category?: string
           problem?: string | null
@@ -97,6 +101,7 @@ export type Database = {
           tools?: string[]
           updated_at?: string
           user_id?: string
+          work?: string | null
         }
         Relationships: []
       }
@@ -113,6 +118,7 @@ export type Database = {
           url: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           company?: string | null
           created_at?: string
@@ -146,6 +152,7 @@ export type Database = {
           id: string
           job_category: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -163,14 +170,19 @@ export type Database = {
       resumes: {
         Row: {
           created_at: string
+          drafts: Json | null
+          drafts_created_at: string | null
           extracted_text: string | null
           file_name: string
           file_path: string
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
+          drafts?: Json | null
+          drafts_created_at?: string | null
           extracted_text?: string | null
           file_name: string
           file_path: string
@@ -179,6 +191,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          drafts?: Json | null
+          drafts_created_at?: string | null
           extracted_text?: string | null
           file_name?: string
           file_path?: string

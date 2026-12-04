@@ -9,12 +9,14 @@ import { Select } from "@/components/ui/Select";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Textarea } from "@/components/ui/Textarea";
 import {
+  EVIDENCE_URLS_MAX,
   TOOLS_MAX,
   TOOL_MAX_LENGTH,
   type ExperienceFormState,
   type ExperienceFormValues,
 } from "@/lib/experiences/schema";
 import { JOB_CATEGORIES, JOB_CATEGORY_LABELS } from "@/types/job-category";
+import { LinkListInput } from "./LinkListInput";
 import { TagInput } from "./TagInput";
 
 type Props = {
@@ -25,10 +27,17 @@ type Props = {
   ) => Promise<ExperienceFormState>;
   initial: ExperienceFormValues;
   submitLabel: string;
+  /** 취소 시 돌아갈 곳 (기본: 내 경험 목록, 초안 저장 화면에서는 초안 목록) */
+  cancelHref?: string;
 };
 
 /** 등록과 수정이 같이 쓰는 폼 */
-export function ExperienceForm({ action, initial, submitLabel }: Props) {
+export function ExperienceForm({
+  action,
+  initial,
+  submitLabel,
+  cancelHref = "/experiences",
+}: Props) {
   const [state, formAction] = useActionState(action, {});
   const values = state.values ?? initial;
   const err = (field: keyof ExperienceFormValues) =>
@@ -87,14 +96,30 @@ export function ExperienceForm({ action, initial, submitLabel }: Props) {
 
         <Section
           title="무엇을 했나요"
-          description="채울수록 공고와 비교할 때 근거를 정확하게 찾을 수 있어요. 나중에 채워도 괜찮아요."
+          description="공고와 비교할 때 가장 많이 쓰이는 근거예요. 나중에 채워도 괜찮아요."
+        >
+          <Textarea
+            label="한 일"
+            name="work"
+            rows={5}
+            maxLength={2000}
+            hint="무엇을 만들었고, 어떤 기술로 무엇을 구현했나요?"
+            placeholder="예: React로 상품 목록·필터 화면을 구현하고, Firebase로 소셜 로그인을 붙였어요."
+            defaultValue={values.work}
+            error={err("work")}
+          />
+        </Section>
+
+        <Section
+          title="문제 해결 · 성과"
+          description="해결한 문제나 성과가 있을 때만 채워도 돼요. 면접에서 이야기할 거리가 돼요."
         >
           <Textarea
             label="문제"
             name="problem"
             rows={4}
             maxLength={2000}
-            hint="어떤 상황이었고, 무엇이 문제였나요?"
+            hint="어떤 상황이었고, 무엇이 불편하거나 어려웠나요?"
             defaultValue={values.problem}
             error={err("problem")}
           />
@@ -103,7 +128,7 @@ export function ExperienceForm({ action, initial, submitLabel }: Props) {
             name="solution"
             rows={5}
             maxLength={2000}
-            hint="직접 맡은 부분을 중심으로, 어떻게 해결했나요?"
+            hint="그 문제를 어떻게 해결했나요?"
             defaultValue={values.solution}
             error={err("solution")}
           />
@@ -119,22 +144,20 @@ export function ExperienceForm({ action, initial, submitLabel }: Props) {
         </Section>
 
         <Section title="증빙">
-          <Input
+          <LinkListInput
+            name="evidenceUrls"
             label="증빙 링크"
-            name="evidenceUrl"
-            type="url"
-            inputMode="url"
-            placeholder="https://github.com/..."
-            hint="GitHub, 배포 주소, 노션 등"
-            defaultValue={values.evidenceUrl}
-            error={err("evidenceUrl")}
+            hint={`GitHub, 배포 주소, 노션 등 ${EVIDENCE_URLS_MAX}개까지`}
+            max={EVIDENCE_URLS_MAX}
+            defaultValue={values.evidenceUrls}
+            error={err("evidenceUrls")}
           />
         </Section>
       </div>
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link
-          href="/experiences"
+          href={cancelHref}
           className={buttonStyles({ variant: "secondary" })}
         >
           취소

@@ -8,6 +8,8 @@ import { createClient } from "@/lib/supabase/server";
 import { updateExperience } from "../../actions";
 import { DeleteButton } from "../../_components/DeleteButton";
 import { ExperienceForm } from "../../_components/ExperienceForm";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 
 export const metadata: Metadata = { title: "경험 수정" };
 
@@ -24,7 +26,7 @@ export default async function EditExperiencePage(
   const { data: experience, error } = await supabase
     .from("experiences")
     .select(
-      "id, title, job_category, role, tools, problem, solution, result, evidence_url",
+      "id, title, job_category, role, tools, work, problem, solution, result, evidence_urls",
     )
     .eq("id", id)
     .maybeSingle();
@@ -34,7 +36,13 @@ export default async function EditExperiencePage(
   if (!experience) notFound();
 
   return (
-    <Container className="flex flex-col gap-6 py-8 sm:py-12">
+    <Container size="narrow" className="flex flex-col gap-6 py-8 sm:py-12">
+      <Link
+        href="/experiences"
+        className="inline-flex w-fit items-center gap-1 text-sm text-fg-muted hover:text-fg"
+      >
+        <ArrowLeft className="size-4" aria-hidden />내 경험으로
+      </Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-fg">
@@ -46,7 +54,7 @@ export default async function EditExperiencePage(
         </div>
         <DeleteButton id={experience.id} title={experience.title} />
       </div>
-      <Card padding="lg" className="max-w-3xl">
+      <Card padding="lg">
         <ExperienceForm
           action={updateExperience.bind(null, experience.id)}
           submitLabel="변경사항 저장"
@@ -55,10 +63,11 @@ export default async function EditExperiencePage(
             jobCategory: experience.job_category,
             role: experience.role ?? "",
             tools: experience.tools,
+            work: experience.work ?? "",
             problem: experience.problem ?? "",
             solution: experience.solution ?? "",
             result: experience.result ?? "",
-            evidenceUrl: experience.evidence_url ?? "",
+            evidenceUrls: experience.evidence_urls,
           }}
         />
       </Card>

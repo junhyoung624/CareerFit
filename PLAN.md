@@ -137,7 +137,7 @@ job_postings.source를 url / paste / sample로 바꾸는 마이그레이션 포�
 ## 3주차 — AI 분석 (핵심)
 
 ### W3-1. LLM 호출 기반 · 출력 스키마
-- [ ] 완료
+- [x] 완료
 ```
 lib/llm에 서버 전용 LLM 호출 함수를 만들어줘.
 JSON 출력을 zod 스키마로 검증하고, 실패 시 1회 재시도, 타임아웃 처리.
@@ -153,7 +153,7 @@ Vitest를 설치하고, JobAnalysis / MatchResult zod 스키마 테스트를 작
 - 실행: `npm run llm:try` (예시 공고 3개) / `npm run llm:try -- 공고.txt` (직접 준비한 공고) · 기록: [docs/llm-measurements.md](docs/llm-measurements.md)
 
 ### W3-1b. 이력서 → 경험 초안 생성
-- [ ] 완료
+- [x] 완료
 ```
 resumes.extracted_text를 LLM으로 분석해서 경험 초안 목록을 만들어줘.
 ExperienceDraft zod 스키마(경험명, 직무, 역할, 기술·도구, 문제, 해결 과정, 성과)로 검증하고,

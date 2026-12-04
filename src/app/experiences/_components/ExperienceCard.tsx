@@ -10,6 +10,7 @@ type ExperienceRow = Pick<
   | "job_category"
   | "role"
   | "tools"
+  | "work"
   | "problem"
   | "solution"
   | "result"
@@ -26,10 +27,8 @@ const dateFormat = new Intl.DateTimeFormat("ko-KR", {
 /** 목록 카드. 누르면 수정 화면으로 이동합니다. */
 export function ExperienceCard({ experience }: { experience: ExperienceRow }) {
   const category = JOB_CATEGORIES.find((c) => c === experience.job_category);
-  // 문제·해결·성과는 AI 매칭의 근거 재료 → 몇 개 채웠는지 보여줘서 보충을 유도
-  const story = [experience.problem, experience.solution, experience.result];
-  const total = story.length;
-  const filledCount = story.filter(Boolean).length;
+  // "한 일"은 AI 매칭의 핵심 근거 → 비어 있으면 보충을 유도. 문제 해결·성과는 선택이라 있을 때만 표시
+  const hasStory = Boolean(experience.problem && experience.solution);
   const hiddenTools = experience.tools.length - VISIBLE_TOOLS;
 
   return (
@@ -72,17 +71,21 @@ export function ExperienceCard({ experience }: { experience: ExperienceRow }) {
         </ul>
       )}
 
-      {experience.result ? (
-        <p className="line-clamp-2 text-[15px] text-fg">{experience.result}</p>
+      {experience.work || experience.result ? (
+        <p className="line-clamp-2 text-[15px] text-fg">
+          {experience.work || experience.result}
+        </p>
       ) : null}
 
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1 text-sm">
-        {filledCount < total ? (
-          <span className="text-needs-check">
-            문제·해결·성과 {filledCount}/{total} 작성
+        {experience.work ? (
+          <span className="text-confirmed">
+            한 일 작성
+            {hasStory && " · 문제 해결"}
+            {experience.result && " · 성과"}
           </span>
         ) : (
-          <span className="text-confirmed">문제·해결·성과 작성 완료</span>
+          <span className="text-needs-check">한 일을 채워 주세요</span>
         )}
         <time dateTime={experience.updated_at} className="text-fg-subtle">
           {dateFormat.format(new Date(experience.updated_at))}

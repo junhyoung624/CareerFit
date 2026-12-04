@@ -8,8 +8,8 @@ import {
 /** 이력서 정보를 불러오는 동안: 제목 + 파일 카드 + 업로드 영역 모양 */
 export default function Loading() {
   return (
-    <Container className="py-8 sm:py-12">
-      <div className="flex max-w-3xl flex-col gap-6">
+    <Container size="narrow" className="py-8 sm:py-12">
+      <div className="flex flex-col gap-6">
         <LoadingRegion label="이력서 정보를 불러오는 중">
           <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-2">

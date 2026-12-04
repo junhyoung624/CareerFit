@@ -7,14 +7,14 @@ import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
  */
 export default function Loading() {
   return (
-    <Container className="flex flex-col gap-6 py-8 sm:py-12">
+    <Container size="narrow" className="flex flex-col gap-6 py-8 sm:py-12">
       <LoadingRegion label="공고를 불러오는 중">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
             <Skeleton className="h-8 w-28" />
             <Skeleton className="h-4 w-72 max-w-full" />
           </div>
-          <div className="flex max-w-3xl flex-col gap-5 rounded-card border border-line bg-surface p-6 sm:p-8">
+          <div className="flex flex-col gap-5 rounded-card border border-line bg-surface p-6 sm:p-8">
             <Skeleton className="h-11 w-full" />
             <div className="grid gap-5 sm:grid-cols-2">
               <Skeleton className="h-11 w-full" />

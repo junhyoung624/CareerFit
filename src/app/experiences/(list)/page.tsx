@@ -8,7 +8,7 @@ import { ErrorBox } from "@/components/ui/ErrorBox";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { JOB_CATEGORIES, JOB_CATEGORY_LABELS } from "@/types/job-category";
-import { ExperienceCard } from "./_components/ExperienceCard";
+import { ExperienceCard } from "../_components/ExperienceCard";
 
 export const metadata: Metadata = { title: "내 경험" };
 
@@ -18,18 +18,23 @@ export default async function ExperiencesPage() {
 
   // RLS 덕분에 where user_id 조건 없이도 내 경험만 조회됩니다.
   const supabase = await createClient();
-  const { data: experiences, error } = await supabase
-    .from("experiences")
-    .select(
-      "id, title, job_category, role, tools, problem, solution, result, updated_at",
-    )
-    .order("updated_at", { ascending: false });
+  const [{ data: experiences, error }, { data: resume }] = await Promise.all([
+    supabase
+      .from("experiences")
+      .select(
+        "id, title, job_category, role, tools, work, problem, solution, result, updated_at",
+      )
+      .order("updated_at", { ascending: false }),
+    // 이력서가 있으면 바로 초안 화면으로, 없으면 업로드 화면으로
+    supabase.from("resumes").select("id").maybeSingle(),
+  ]);
+  const resumeHref = resume ? "/experiences/drafts" : "/resume";
 
   // 기본 경로는 이력서(진한 버튼), 직접 입력은 보조 경로(옅은 버튼)
-  const resumeButton = (
-    <Link href="/resume" className={buttonStyles()}>
+  const resumeButton = (label: string) => (
+    <Link href={resumeHref} className={buttonStyles()}>
       <FileUp className="size-4" aria-hidden />
-      이력서로 경험 추가
+      {label}
     </Link>
   );
   const manualButton = (label: string) => (
@@ -59,7 +64,7 @@ export default async function ExperiencesPage() {
         </div>
         {experiences && experiences.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {resumeButton}
+            {resumeButton("이력서로 경험 추가")}
             {manualButton("직접 등록")}
           </div>
         )}
@@ -77,7 +82,7 @@ export default async function ExperiencesPage() {
           description="이력서를 올리면 AI가 프로젝트별 경험 초안을 만들어 드려요. 이력서가 없다면 직접 입력할 수도 있어요."
           action={
             <div className="flex flex-wrap gap-2">
-              {resumeButton}
+              {resumeButton("이력서로 시작하기")}
               {manualButton("직접 입력하기")}
             </div>
           }

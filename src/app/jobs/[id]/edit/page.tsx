@@ -27,7 +27,7 @@ export default async function EditJobPage(props: PageProps<"/jobs/[id]/edit">) {
   if (!job) notFound();
 
   return (
-    <Container className="flex flex-col gap-6 py-8 sm:py-12">
+    <Container size="narrow" className="flex flex-col gap-6 py-8 sm:py-12">
       <div className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">
           공고 수정
@@ -36,7 +36,7 @@ export default async function EditJobPage(props: PageProps<"/jobs/[id]/edit">) {
           가져오면서 잘못 들어간 글자나 공고와 무관한 내용을 지울 수 있어요.
         </p>
       </div>
-      <Card padding="lg" className="max-w-3xl">
+      <Card padding="lg">
         <EditJobForm
           action={updateJobPosting.bind(null, job.id)}
           cancelHref={`/jobs/${job.id}`}

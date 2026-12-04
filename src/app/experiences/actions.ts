@@ -8,51 +8,16 @@ import { requireUser } from "@/lib/auth/session";
 import {
   experienceSchema,
   type ExperienceFormState,
-  type ExperienceFormValues,
-  type ExperienceInput,
 } from "@/lib/experiences/schema";
+import { readExperienceForm, toExperienceRow } from "@/lib/experiences/form";
 
 /**
  * 경험 등록 · 수정 · 삭제 Server Action.
  * user_id는 보내지 않습니다: DB 기본값(auth.uid())이 채우고, RLS가 본인 행만 허용합니다.
  */
 
-function readForm(formData: FormData): ExperienceFormValues {
-  const text = (key: string) => {
-    const value = formData.get(key);
-    return typeof value === "string" ? value : "";
-  };
-  return {
-    title: text("title"),
-    jobCategory: text("jobCategory"),
-    role: text("role"),
-    // 태그는 같은 name의 hidden input 여러 개로 옵니다 → getAll
-    tools: formData
-      .getAll("tools")
-      .filter((value): value is string => typeof value === "string"),
-    problem: text("problem"),
-    solution: text("solution"),
-    result: text("result"),
-    evidenceUrl: text("evidenceUrl"),
-  };
-}
-
-/** 폼 필드 이름(camelCase) → DB 컬럼 이름(snake_case) */
-function toRow(input: ExperienceInput) {
-  return {
-    title: input.title,
-    job_category: input.jobCategory,
-    role: input.role,
-    tools: input.tools,
-    problem: input.problem,
-    solution: input.solution,
-    result: input.result,
-    evidence_url: input.evidenceUrl,
-  };
-}
-
 function validate(formData: FormData) {
-  const values = readForm(formData);
+  const values = readExperienceForm(formData);
   const parsed = experienceSchema.safeParse(values);
   return { values, parsed };
 }
@@ -70,7 +35,7 @@ export async function createExperience(
   const supabase = await createClient();
   const { error } = await supabase
     .from("experiences")
-    .insert(toRow(parsed.data));
+    .insert(toExperienceRow(parsed.data));
 
   if (error) {
     return {
@@ -102,7 +67,7 @@ export async function updateExperience(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("experiences")
-    .update(toRow(parsed.data))
+    .update(toExperienceRow(parsed.data))
     .eq("id", id)
     .select("id");
 
