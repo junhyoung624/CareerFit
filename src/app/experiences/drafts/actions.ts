@@ -15,7 +15,7 @@ import {
   type ExperienceFormState,
 } from "@/lib/experiences/schema";
 import { countTextChars, MIN_TEXT_CHARS } from "@/lib/resumes/schema";
-import { LlmError } from "@/lib/llm/client";
+import { llmErrorMessage } from "@/lib/llm/errors";
 import { generateExperienceDrafts } from "@/lib/llm/experience-drafts";
 import { createClient } from "@/lib/supabase/server";
 
@@ -45,22 +45,6 @@ async function loadMyResume() {
 
 // ─── 1) 초안 만들기 ─────────────────────────────────────────
 
-function llmErrorMessage(error: unknown) {
-  if (error instanceof LlmError) {
-    switch (error.code) {
-      case "timeout":
-        return "AI 응답이 너무 오래 걸렸어요. 잠시 후 다시 시도해 주세요.";
-      case "api":
-        return "AI 서버가 잠시 혼잡해요. 잠시 후 다시 시도해 주세요.";
-      case "invalid_output":
-        return "AI 응답을 정리하지 못했어요. 다시 시도해 주세요.";
-      case "config":
-        return "AI 설정에 문제가 있어요. 관리자에게 알려 주세요.";
-    }
-  }
-  return "초안을 만들지 못했어요. 잠시 후 다시 시도해 주세요.";
-}
-
 export async function generateDrafts(): Promise<{ error?: string }> {
   const { supabase, resume, error } = await loadMyResume();
   if (error) return { error: "이력서를 불러오지 못했어요." };
@@ -86,7 +70,12 @@ export async function generateDrafts(): Promise<{ error?: string }> {
     drafts = result.data.map((draft) => ({ ...draft, status: "pending" }));
   } catch (llmError) {
     console.error("[generateDrafts]", llmError);
-    return { error: llmErrorMessage(llmError) };
+    return {
+      error: llmErrorMessage(
+        llmError,
+        "초안을 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
+      ),
+    };
   }
 
   const { data: updated, error: saveError } = await supabase

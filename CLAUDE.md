@@ -41,7 +41,8 @@ supabase/migrations/       # SQL 마이그레이션
 - `profiles` (id = auth.uid, display_name, job_category, created_at) — 회원가입 시 트리거로 자동 생성 (이름: 이메일 가입 폼 또는 구글 계정). 이름·직군이 없으면 /onboarding
 - `experiences` (id, user_id, title, job_category, role, tools text[], work, problem, solution, result, evidence_url, created_at, updated_at) — work = 한 일(매칭의 핵심 근거), problem·solution = 문제 해결 사례(선택). 마이그레이션 0007
 - `resumes` (id, user_id unique, file_path, file_name, extracted_text, drafts jsonb, drafts_created_at, created_at) — 사용자당 1개, 다시 올리면 교체(초안도 비움). drafts = AI 경험 초안 목록(W3-1b, 0006). 원본 PDF는 비공개 Storage 버킷 `resumes`의 `{user_id}/{uuid}.pdf`, 브라우저가 Storage로 직접 업로드(Vercel 4.5MB 요청 제한 때문)
-- `job_postings` (id, user_id, source, external_id, url, title, company, summary jsonb, raw_text, created_at) — source: `url`(URL에서 본문 추출) / `pdf`(공고 인쇄 PDF에서 추출) / `paste`(직접 붙여넣기) / `image`(이미지 OCR, W3-1 이후) / `sample`(예시 공고). 마이그레이션 0004·0005. 공고 PDF는 비공개 버킷 `job-pdfs`에 임시 업로드 후 글자 추출 즉시 삭제
+- `job_postings` (id, user_id, source, external_id, url, title, company, summary jsonb, raw_text, created_at) — source: `url`(URL에서 본문 추출) / `pdf`(공고 인쇄 PDF에서 추출) / `paste`(직접 붙여넣기) / `image`(이미지 OCR, 보류: 2026-12-07 MVP에서 제외) / `sample`(예시 공고). 마이그레이션 0004·0005. 공고 PDF는 비공개 버킷 `job-pdfs`에 임시 업로드 후 글자 추출 즉시 삭제
+- 공고 분석(W3-2) 결과는 `job_postings.summary`에 `{ version, analysis, model, analyzedAt }`로 저장 (`src/lib/jobs/analysis.ts`). 본문을 수정하면 비움
 - `analyses` (id, user_id, job_posting_id, status(pending|done|failed), result jsonb, error, created_at, updated_at)
 - `job_category` 코드: `dev` / `design` / `marketing` / `planning` / `sales_office` (`src/types/job-category.ts`)
 - 모든 테이블에 RLS: `user_id = auth.uid()` 인 행만 읽기/쓰기

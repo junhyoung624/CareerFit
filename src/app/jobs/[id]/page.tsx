@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, Info, Pencil, Sparkles } from "lucide-react";
+import { ArrowLeft, ChevronDown, Info, Pencil } from "lucide-react";
 import { z } from "zod";
 import { Container } from "@/components/layout/Container";
-import { Button, buttonStyles } from "@/components/ui/Button";
+import { buttonStyles } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { requireOnboardedUser } from "@/lib/auth/session";
+import { parseStoredJobAnalysis } from "@/lib/jobs/analysis";
 import { jobSourceLabel } from "@/lib/jobs/schema";
 import { createClient } from "@/lib/supabase/server";
 import { DeleteJobButton } from "../_components/DeleteJobButton";
 import { JobSourceTag, formatJobDate } from "../_components/JobMeta";
+import { AnalyzeJobButton } from "./_components/AnalyzeJobButton";
+import { JobAnalysisView } from "./_components/JobAnalysisView";
+import { OriginalLinkButton } from "./_components/OriginalLinkButton";
 
 export const metadata: Metadata = { title: "공고 상세" };
 
@@ -24,7 +28,7 @@ export default async function JobDetailPage(props: PageProps<"/jobs/[id]">) {
   const supabase = await createClient();
   const { data: job, error } = await supabase
     .from("job_postings")
-    .select("id, title, company, source, url, raw_text, created_at")
+    .select("id, title, company, source, url, raw_text, summary, created_at")
     .eq("id", id)
     .maybeSingle();
 
@@ -34,6 +38,8 @@ export default async function JobDetailPage(props: PageProps<"/jobs/[id]">) {
   if (!job) notFound();
 
   const textLength = job.raw_text?.length ?? 0;
+  // 아직 분석 안 했거나 본문을 고쳐서 비워졌으면 null
+  const stored = parseStoredJobAnalysis(job.summary);
 
   return (
     <Container className="flex flex-col gap-6 py-8 sm:py-12">
@@ -46,9 +52,22 @@ export default async function JobDetailPage(props: PageProps<"/jobs/[id]">) {
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight break-words text-fg">
-            {job.title}
-          </h1>
+          {/* 수정·삭제는 제목 옆 (제목이 길면 다음 줄로) */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words text-fg">
+              {job.title}
+            </h1>
+            <div className="flex items-center gap-1">
+              <Link
+                href={`/jobs/${job.id}/edit`}
+                className={buttonStyles({ variant: "ghost", size: "sm" })}
+              >
+                <Pencil className="size-4" aria-hidden />
+                수정
+              </Link>
+              <DeleteJobButton id={job.id} title={job.title} />
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-fg-muted">
             <span className="break-words">{job.company ?? "회사명 없음"}</span>
             <JobSourceTag label={jobSourceLabel(job.source)} />
@@ -57,16 +76,8 @@ export default async function JobDetailPage(props: PageProps<"/jobs/[id]">) {
             </time>
           </div>
         </div>
-        <div className="flex flex-wrap items-start gap-1">
-          <Link
-            href={`/jobs/${job.id}/edit`}
-            className={buttonStyles({ variant: "ghost", size: "sm" })}
-          >
-            <Pencil className="size-4" aria-hidden />
-            수정
-          </Link>
-          <DeleteJobButton id={job.id} title={job.title} />
-        </div>
+        {/* 분석 전: 분석하기는 오른쪽 위 / 분석 후: 결과 카드 머리로 이동 */}
+        {!stored && <AnalyzeJobButton jobId={job.id} size="md" />}
       </div>
 
       {job.source === "sample" && (
@@ -79,42 +90,60 @@ export default async function JobDetailPage(props: PageProps<"/jobs/[id]">) {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        {/* W3-2에서 공고 분석으로 연결 */}
-        <Button disabled aria-describedby="analyze-soon">
-          <Sparkles className="size-4" aria-hidden />이 공고로 분석하기
-        </Button>
-        {job.url && (
-          // noopener: 새 탭의 외부 사이트가 window.opener로 이 탭을 조작하지 못하게
-          // noreferrer: 외부 사이트에 우리 주소(Referer)를 보내지 않음
-          <a
-            href={job.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonStyles({ variant: "secondary" })}
-          >
-            <ExternalLink className="size-4" aria-hidden />
-            원문 보기
-            <span className="sr-only">(새 탭에서 열림)</span>
-          </a>
-        )}
-        <p id="analyze-soon" className="text-sm text-fg-subtle">
-          AI 분석은 준비 중이에요.
+      {stored ? (
+        <JobAnalysisView
+          jobId={job.id}
+          stored={stored}
+          rawText={job.raw_text ?? ""}
+          url={job.url}
+        />
+      ) : (
+        <p className="text-sm text-fg-muted">
+          AI가 공고에서 필수·우대 역량, 기술, 경력 조건을 뽑아 원문 근거와 함께
+          정리해 드려요.
         </p>
-      </div>
+      )}
 
-      <Card padding="lg" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold text-fg">공고 본문</h2>
-          <span className="text-sm text-fg-subtle">
-            {textLength.toLocaleString()}자
-          </span>
-        </div>
-        {/* 저장된 줄바꿈을 그대로 보여줌. 긴 URL·영문도 화면 밖으로 넘치지 않게 break-words */}
-        <div className="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-fg">
-          {job.raw_text || "저장된 본문이 없어요."}
-        </div>
-      </Card>
+      {/* 분석 후에는 화면이 길어지지 않게 본문을 접어 둠 (근거 대조할 때 펼쳐 보기) */}
+      {stored ? (
+        <details className="group rounded-card border border-line bg-surface">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-4 select-none marker:hidden hover:bg-paper sm:px-6">
+            <span className="font-semibold text-fg">공고 본문 보기</span>
+            <span className="flex items-center gap-2 text-sm text-fg-subtle">
+              {textLength.toLocaleString()}자
+              <ChevronDown
+                className="size-4 transition-transform group-open:rotate-180"
+                aria-hidden
+              />
+            </span>
+          </summary>
+          <div className="border-t border-line px-5 py-5 sm:px-6">
+            <JobBodyText text={job.raw_text} />
+          </div>
+        </details>
+      ) : (
+        <Card padding="lg" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h2 className="flex items-baseline gap-2 font-semibold text-fg">
+              공고 본문
+              <span className="text-sm font-normal text-fg-subtle">
+                {textLength.toLocaleString()}자
+              </span>
+            </h2>
+            {job.url && <OriginalLinkButton url={job.url} />}
+          </div>
+          <JobBodyText text={job.raw_text} />
+        </Card>
+      )}
     </Container>
+  );
+}
+
+/** 저장된 줄바꿈을 그대로 보여줌. 긴 URL·영문도 화면 밖으로 넘치지 않게 break-words */
+function JobBodyText({ text }: { text: string | null }) {
+  return (
+    <div className="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-fg">
+      {text || "저장된 본문이 없어요."}
+    </div>
   );
 }

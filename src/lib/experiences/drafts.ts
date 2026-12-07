@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { experienceDraftSchema, type ExperienceDraft } from "@/lib/llm/schemas";
+import { normalizeSpaces } from "@/lib/text";
 import { TOOL_MAX_LENGTH, TOOLS_MAX } from "./schema";
 
 /** 경험 폼(experienceSchema)과 같은 길이 제한 */
@@ -20,11 +21,6 @@ const TEXT_MAX = 2000;
  */
 
 // ─── 대조용 정규화 ──────────────────────────────────────────
-
-/** 공백·줄바꿈 차이 무시 (근거 문장 비교용) */
-function normalizeSpaces(text: string) {
-  return text.replace(/\s+/g, " ").trim();
-}
 
 /** 글자·숫자만 남기고 소문자로: "Next.js" = "nextjs" = "Next JS" (도구 이름·제목 비교용) */
 export function looseKey(text: string) {
