@@ -14,7 +14,7 @@ import { experienceDraftsResultSchema } from "./schemas";
  * 예시 문장은 테스트용 가상 이력서(scripts/samples)에 없는 문장으로 씁니다. (답을 알려준 시험 방지)
  *
  * 흐름: 마스킹 → Gemini(JSON) → zod 검사(client.ts) → 이력서 원문과 대조(후처리)
- * 결과는 "초안"일 뿐이고, 사용자가 확인·수정한 것만 experiences에 저장됩니다.
+ * 결과는 바로 experiences에 "AI 초안 · 확인 전"으로 저장되고(lib/experiences/ai-draft.ts), 사용자가 수정 화면에서 원문 근거와 대조해 확인합니다.
  */
 export const EXPERIENCE_DRAFTS_SYSTEM = `당신은 이력서에서 지원자의 경험을 정리하는 도우미입니다.
 <resume> 태그 안의 이력서 본문만 읽고, 경험 하나당 초안 하나를 지정된 JSON 스키마대로 만드세요.

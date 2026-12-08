@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { parseAiDraft } from "@/lib/experiences/ai-draft";
 import type { Tables } from "@/types/database";
 import { JOB_CATEGORIES, JOB_CATEGORY_LABELS } from "@/types/job-category";
 
@@ -15,6 +17,7 @@ type ExperienceRow = Pick<
   | "solution"
   | "result"
   | "updated_at"
+  | "ai_draft"
 >;
 
 const VISIBLE_TOOLS = 6;
@@ -30,6 +33,9 @@ export function ExperienceCard({ experience }: { experience: ExperienceRow }) {
   // "한 일"은 AI 매칭의 핵심 근거 → 비어 있으면 보충을 유도. 문제 해결·성과는 선택이라 있을 때만 표시
   const hasStory = Boolean(experience.problem && experience.solution);
   const hiddenTools = experience.tools.length - VISIBLE_TOOLS;
+  // AI 초안으로 만들고 아직 수정 화면에서 저장(확인)하지 않은 경험
+  const aiDraft = parseAiDraft(experience.ai_draft);
+  const unreviewed = aiDraft !== null && aiDraft.reviewedAt === null;
 
   return (
     <Link
@@ -52,6 +58,17 @@ export function ExperienceCard({ experience }: { experience: ExperienceRow }) {
           aria-hidden
         />
       </div>
+
+      {unreviewed && (
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status="needs_check" label="AI 초안 · 확인 전" />
+          {aiDraft.warnings.length > 0 && (
+            <span className="text-sm text-needs-check">
+              확인할 점 {aiDraft.warnings.length}개
+            </span>
+          )}
+        </div>
+      )}
 
       {experience.tools.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label="사용 기술·도구">

@@ -10,6 +10,7 @@ import {
   type ExperienceFormState,
 } from "@/lib/experiences/schema";
 import { readExperienceForm, toExperienceRow } from "@/lib/experiences/form";
+import { markReviewed, parseAiDraft } from "@/lib/experiences/ai-draft";
 
 /**
  * 경험 등록 · 수정 · 삭제 Server Action.
@@ -65,9 +66,21 @@ export async function updateExperience(
   }
 
   const supabase = await createClient();
+
+  // AI 초안으로 만든 경험이면 "확인함"으로 표시 (수정 화면에서 원문 근거를 보고 저장했으므로)
+  const { data: current } = await supabase
+    .from("experiences")
+    .select("ai_draft")
+    .eq("id", id)
+    .maybeSingle();
+  const aiDraft = parseAiDraft(current?.ai_draft);
+
   const { data, error } = await supabase
     .from("experiences")
-    .update(toExperienceRow(parsed.data))
+    .update({
+      ...toExperienceRow(parsed.data),
+      ...(aiDraft && { ai_draft: markReviewed(aiDraft, new Date()) }),
+    })
     .eq("id", id)
     .select("id");
 

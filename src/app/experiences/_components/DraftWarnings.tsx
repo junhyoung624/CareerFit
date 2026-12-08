@@ -1,6 +1,6 @@
 import { CircleAlert } from "lucide-react";
 
-/** 후처리가 찾은 확인 사항 (이력서에 없는 숫자·도구, 근거 없음). 초안 카드와 저장 화면이 함께 씀 */
+/** 후처리가 찾은 확인 사항 (이력서에 없는 숫자·도구, 근거 없음). AI 초안으로 만든 경험의 수정 화면에서 씀 */
 export function DraftWarnings({ warnings }: { warnings: string[] }) {
   if (warnings.length === 0) return null;
   return (

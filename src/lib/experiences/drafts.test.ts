@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExperienceDraft } from "@/lib/llm/schemas";
-import {
-  checkDraftAgainstResume,
-  effectiveDraftStatus,
-  findSavedExperience,
-  findSimilarExperience,
-  parseStoredDrafts,
-} from "./drafts";
+import { checkDraftAgainstResume, findSimilarExperience } from "./drafts";
 
 const RESUME = `[프로젝트] 동네 도서관 좌석 예약 웹
 - Next.js와 Supabase로 좌석 예약 기능 개발
@@ -105,50 +99,5 @@ describe("findSimilarExperience", () => {
 
   it("너무 짧은 제목은 포함 관계로 엮지 않는다", () => {
     expect(findSimilarExperience("쇼핑 앱 리뉴얼", saved)).toBeUndefined();
-  });
-});
-
-describe("parseStoredDrafts", () => {
-  it("모양이 다른 jsonb는 빈 목록으로 본다", () => {
-    expect(parseStoredDrafts(null)).toEqual([]);
-    expect(parseStoredDrafts([{ title: "제목만" }])).toEqual([]);
-  });
-
-  it("정상 저장값은 그대로 읽는다", () => {
-    const stored = [{ ...baseDraft, warnings: [], status: "pending" }];
-    expect(parseStoredDrafts(stored)).toHaveLength(1);
-  });
-});
-
-describe("findSavedExperience · effectiveDraftStatus", () => {
-  const stored = {
-    ...baseDraft,
-    warnings: [],
-    status: "saved" as const,
-    experienceId: "exp-1",
-  };
-  const experiences = [{ id: "exp-1", title: "도서관 좌석 예약 웹" }];
-
-  it("저장한 경험이 남아 있으면 저장함", () => {
-    const saved = findSavedExperience(stored, experiences);
-    expect(saved?.id).toBe("exp-1");
-    expect(effectiveDraftStatus(stored, saved)).toBe("saved");
-  });
-
-  it("저장한 경험을 내 경험에서 지웠으면 다시 검토 전", () => {
-    const saved = findSavedExperience(stored, []);
-    expect(saved).toBeUndefined();
-    expect(effectiveDraftStatus(stored, saved)).toBe("pending");
-  });
-
-  it("경험 id 없이 저장한 옛 초안은 제목이 비슷한 경험으로 판단", () => {
-    const old = { ...stored, experienceId: undefined };
-    expect(findSavedExperience(old, experiences)?.id).toBe("exp-1");
-    expect(findSavedExperience(old, [])).toBeUndefined();
-  });
-
-  it("건너뛴 초안은 그대로 건너뜀", () => {
-    const skipped = { ...stored, status: "skipped" as const };
-    expect(effectiveDraftStatus(skipped, undefined)).toBe("skipped");
   });
 });

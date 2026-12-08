@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useTransition, type DragEvent } from "react";
+import { useRouter } from "next/navigation";
 import { FileUp, LoaderCircle, ShieldCheck } from "lucide-react";
 import { buttonStyles } from "@/components/ui/Button";
 import { ErrorBox } from "@/components/ui/ErrorBox";
@@ -12,18 +13,36 @@ import {
   RESUME_BUCKET,
   RESUME_MAX_MB,
 } from "@/lib/resumes/schema";
-import { processResume } from "../actions";
+import {
+  createExperiencesFromResume,
+  processResume,
+  type CreateExperiencesResult,
+} from "../actions";
 
-type Step = "idle" | "uploading" | "extracting";
+const CREATING_TEXT =
+  "AI가 이력서에서 경험을 정리하고 있어요… 보통 10~30초 걸려요.";
+
+/** 경험을 만든 뒤 내 경험 목록으로 (몇 개 만들고 몇 개 건너뛰었는지 알림) */
+function experiencesCreatedHref(
+  result: Extract<CreateExperiencesResult, { ok: true }>,
+) {
+  return `/experiences?created=${result.created}&skipped=${result.skipped.length}`;
+}
+
+type Step = "idle" | "uploading" | "extracting" | "creating";
 
 const STEP_LABELS: Record<Exclude<Step, "idle">, string> = {
   uploading: "파일을 올리는 중…",
-  extracting: "텍스트를 추출하는 중…",
+  extracting: "글자를 읽는 중…",
+  creating: "경험을 정리하는 중…",
 };
 
 /**
  * 1) 브라우저 → Supabase Storage로 파일 직접 업로드
  * 2) Server Action에 경로만 전달 → 서버가 텍스트 추출·저장
+ * 3) 이어서 AI가 경험 초안을 만들어 바로 내 경험에 저장 → 내 경험 목록으로 이동 (W3-1b 개편)
+ *    2와 3은 따로 요청 (Vercel 요청당 시간 제한). 3이 실패하면 이유만 보여주고,
+ *    다시 하려면 PDF를 다시 올림 (따로 "경험 만들기" 버튼은 두지 않음, 2026-12-08 결정)
  */
 export function ResumeUploader({
   userId,
@@ -33,6 +52,7 @@ export function ResumeUploader({
   /** true면 "교체" 문구로 보여줍니다. */
   hasResume: boolean;
 }) {
+  const router = useRouter();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>("idle");
@@ -50,7 +70,7 @@ export function ResumeUploader({
     if (
       hasResume &&
       !window.confirm(
-        "기존 이력서를 새 파일로 교체할까요?\n기존 파일·추출 텍스트와 아직 저장하지 않은 경험 초안은 삭제돼요.\n이미 저장한 경험은 그대로 남아요.",
+        "기존 이력서를 새 파일로 교체할까요?\n기존 파일과 추출 텍스트는 삭제되고, 이미 저장한 경험은 그대로 남아요.\n새 이력서로 경험을 만들 때 제목이 비슷한 경험은 건너뛰어요.",
       )
     ) {
       return;
@@ -74,8 +94,22 @@ export function ResumeUploader({
     // transition 안에서 호출해야 서버의 revalidatePath 결과로 화면이 갱신됩니다.
     startTransition(async () => {
       const result = await processResume({ path, fileName: file.name });
-      setStep("idle");
-      if (!result.ok) setError(result.error);
+      if (!result.ok) {
+        setStep("idle");
+        setError(result.error);
+        return;
+      }
+
+      setStep("creating");
+      const created = await createExperiencesFromResume();
+      if (!created.ok) {
+        setStep("idle");
+        setError(
+          `경험을 만들지 못했어요. ${created.error} 다시 시도하려면 PDF를 다시 올려 주세요.`,
+        );
+        return;
+      }
+      router.push(experiencesCreatedHref(created));
     });
   }
 
@@ -123,7 +157,9 @@ export function ResumeUploader({
                 : "이력서 PDF를 끌어다 놓거나 눌러서 선택"}
           </span>
           <span className="text-sm text-fg-muted">
-            PDF · 최대 {RESUME_MAX_MB}MB
+            {step === "creating"
+              ? CREATING_TEXT
+              : `PDF · 최대 ${RESUME_MAX_MB}MB · 올리면 AI가 경험을 바로 정리해 내 경험에 저장해요`}
           </span>
         </span>
         {/* label 안에는 button을 넣을 수 없어 모양만 버튼인 span을 씁니다. */}

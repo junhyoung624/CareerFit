@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Container } from "@/components/layout/Container";
-import { buttonStyles } from "@/components/ui/Button";
 import { ErrorBox } from "@/components/ui/ErrorBox";
 import { requireOnboardedUser } from "@/lib/auth/session";
-import { countTextChars, MIN_TEXT_CHARS } from "@/lib/resumes/schema";
 import { createClient } from "@/lib/supabase/server";
 import { ResumePreview } from "./_components/ResumePreview";
 import { ResumeUploader } from "./_components/ResumeUploader";
@@ -19,7 +17,7 @@ export default async function ResumePage() {
   const supabase = await createClient();
   const { data: resume, error } = await supabase
     .from("resumes")
-    .select("file_name, extracted_text, created_at, drafts_created_at")
+    .select("file_name, extracted_text, created_at")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -37,8 +35,8 @@ export default async function ResumePage() {
             이력서
           </h1>
           <p className="text-sm text-fg-muted">
-            이력서 PDF에서 텍스트를 추출해 둡니다. 이 텍스트로 경험 초안을 만들
-            수 있어요.
+            이력서 PDF를 올리면 AI가 경험별로 정리해 내 경험에 바로 저장해요.
+            이력서에 적힌 내용만 쓰고, 저장된 경험은 언제든 고칠 수 있어요.
           </p>
         </div>
 
@@ -56,19 +54,6 @@ export default async function ResumePage() {
                 createdAt={resume.created_at}
               />
             )}
-            {/* 글자를 충분히 읽은 이력서만 다음 단계로 안내 (부족하면 미리보기가 경고를 보여줌) */}
-            {resume &&
-              countTextChars(resume.extracted_text) >= MIN_TEXT_CHARS && (
-                <Link
-                  href="/experiences/drafts"
-                  className={buttonStyles({ className: "self-start" })}
-                >
-                  <Sparkles className="size-4" aria-hidden />
-                  {resume.drafts_created_at
-                    ? "경험 초안 보기"
-                    : "이 이력서로 경험 초안 만들기"}
-                </Link>
-              )}
             {/* 이력서가 없을 때는 업로더가 곧 빈 상태 화면입니다. */}
             <ResumeUploader userId={user.id} hasResume={Boolean(resume)} />
           </>

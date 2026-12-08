@@ -114,11 +114,11 @@ export type MatchResult = z.infer<typeof matchResultSchema>;
 
 /**
  * 경험 초안 하나. 칸 이름은 경험 폼(ExperienceFormValues)과 같게 맞춰
- * 사용자가 "검토하고 저장"을 누르면 그대로 폼에 채워집니다.
+ * 그대로 경험 행으로 저장됩니다 (lib/experiences/ai-draft.ts).
  *
  * - 이력서에 없는 칸은 null이 아니라 빈 문자열("")로 받습니다 → 폼의 빈 입력칸과 같은 값
  * - 직무(jobCategory)는 AI에게 묻지 않습니다: 추측이 들어갈 수 있어 온보딩의 내 직군을 기본값으로 씀
- * - evidence(이력서 원문 근거)는 저장용이 아니라 사용자가 초안을 원문과 대조하는 용도
+ * - evidence(이력서 원문 근거)는 experiences.ai_draft에 저장해 수정 화면에서 원문과 대조하는 용도
  * - 길이·개수 제한(.max)은 일부러 넣지 않습니다: Gemini가 "스키마가 너무 복잡하다"(400)고 거부함.
  *   제한은 후처리(lib/experiences/drafts.ts)에서 자르고, 저장할 때 경험 폼 스키마가 한 번 더 검사합니다.
  */

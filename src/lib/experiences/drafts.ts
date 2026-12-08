@@ -1,5 +1,4 @@
-import { z } from "zod";
-import { experienceDraftSchema, type ExperienceDraft } from "@/lib/llm/schemas";
+import type { ExperienceDraft } from "@/lib/llm/schemas";
 import { normalizeSpaces } from "@/lib/text";
 import { TOOL_MAX_LENGTH, TOOLS_MAX } from "./schema";
 
@@ -16,6 +15,8 @@ const TEXT_MAX = 2000;
  *   1) 근거 문장: 원문에 없으면 버림
  *   2) 기술·도구: 원문에 이름이 없으면 뺌
  *   3) 숫자: 원문에 없는 숫자가 문제·해결·성과에 있으면 "확인 필요" 경고
+ *
+ * 후처리한 초안은 ai-draft.ts가 바로 경험으로 저장합니다 (W3-1b 개편).
  *
  * DB를 쓰지 않는 순수 함수라 테스트하기 쉽고, 화면(타입)에서도 쓰므로 server-only가 아닙니다.
  */
@@ -128,59 +129,4 @@ export function findSimilarExperience<T extends { title: string }>(
       key.length < draftKey.length ? [key, draftKey] : [draftKey, key];
     return shorter.length >= 4 && longer.includes(shorter);
   });
-}
-
-// ─── 3) DB(resumes.drafts jsonb)에 저장하는 모양 ────────────
-
-export const DRAFT_STATUSES = ["pending", "saved", "skipped"] as const;
-export type DraftStatus = (typeof DRAFT_STATUSES)[number];
-
-/** 초안 1개 + 확인 사항 + 사용자가 처리했는지 */
-export const storedDraftSchema = experienceDraftSchema.extend({
-  evidence: z.array(z.string()), // 후처리로 0개가 될 수 있음
-  warnings: z.array(z.string()),
-  status: z.enum(DRAFT_STATUSES),
-  /** 저장으로 만들어진 경험의 id. 이게 있어야 "그 경험이 아직 있는지"를 알 수 있음 */
-  experienceId: z.string().optional(),
-});
-
-export const storedDraftsSchema = z.array(storedDraftSchema);
-
-export type StoredDraft = z.infer<typeof storedDraftSchema>;
-
-/**
- * 저장한 초안이 가리키는 경험을 찾습니다. 없으면 undefined = "저장 안 된 초안"으로 봄.
- *
- * DB의 status="saved"는 "저장 버튼을 눌렀다"는 기록일 뿐이라, 그 뒤 내 경험에서 삭제했을 수 있습니다.
- * 그래서 화면을 그릴 때마다 지금 실제로 남아 있는 경험과 맞춰 봅니다.
- * (DB를 따로 고치지 않아도 삭제하면 자동으로 "검토 전"으로 돌아옴)
- */
-export function findSavedExperience<T extends { id: string; title: string }>(
-  draft: StoredDraft,
-  experiences: T[],
-): T | undefined {
-  if (draft.status !== "saved") return undefined;
-  if (draft.experienceId) {
-    return experiences.find((e) => e.id === draft.experienceId);
-  }
-  // 경험 id를 기억하기 전에 저장한 옛 초안: 제목이 비슷한 경험으로 판단
-  return findSimilarExperience(draft.title, experiences);
-}
-
-/** 화면에 보여줄 실제 상태: 저장했지만 경험이 지워졌으면 다시 "검토 전" */
-export function effectiveDraftStatus(
-  draft: StoredDraft,
-  savedExperience: unknown,
-): DraftStatus {
-  if (draft.status === "saved" && !savedExperience) return "pending";
-  return draft.status;
-}
-
-/**
- * DB에서 읽은 jsonb → 초안 목록. 모양이 다르면(옛 형식 등) 빈 목록.
- * jsonb는 DB 타입이 Json이라 내용이 보장되지 않으므로 외부 데이터처럼 검증합니다.
- */
-export function parseStoredDrafts(value: unknown): StoredDraft[] {
-  const parsed = storedDraftsSchema.safeParse(value);
-  return parsed.success ? parsed.data : [];
 }

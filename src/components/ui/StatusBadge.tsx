@@ -34,9 +34,12 @@ export const STATUS_META = {
 export function StatusBadge({
   status,
   count,
+  label: customLabel,
   className,
 }: {
   status: MatchStatus;
+  /** 문구만 바꿀 때 (아이콘·색은 상태 그대로). 예: 경험의 "AI 초안 · 확인 전" */
+  label?: string;
   /** 개수 (결과 요약용, 예: "확인됨 3") */
   count?: number;
   className?: string;
@@ -52,7 +55,7 @@ export function StatusBadge({
       )}
     >
       <Icon className="size-4" aria-hidden strokeWidth={2.25} />
-      {label}
+      {customLabel ?? label}
       {count !== undefined && ` ${count}`}
     </span>
   );

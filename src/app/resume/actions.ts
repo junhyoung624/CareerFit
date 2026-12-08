@@ -1,10 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth/session";
+import { getMyProfile, requireUser } from "@/lib/auth/session";
+import { planDraftExperiences } from "@/lib/experiences/ai-draft";
+import type { CheckedDraft } from "@/lib/experiences/drafts";
+import { llmErrorMessage } from "@/lib/llm/errors";
+import { generateExperienceDrafts } from "@/lib/llm/experience-drafts";
 import { extractPdfText, PdfExtractError } from "@/lib/pdf/extract";
 import { createClient } from "@/lib/supabase/server";
+import { JOB_CATEGORIES } from "@/types/job-category";
 import {
+  countTextChars,
+  MIN_TEXT_CHARS,
   processResumeInputSchema,
   RESUME_BUCKET,
   RESUME_MAX_BYTES,
@@ -13,6 +20,10 @@ import {
 
 /**
  * 이력서 Server Action (W2-1).
+ *
+ * 업로드 흐름: 브라우저 → Storage 업로드 → processResume(글자 추출) → createExperiencesFromResume(AI 초안 → 경험 저장)
+ * 글자 추출과 AI 호출을 따로 요청하는 이유: Vercel은 요청 하나마다 실행 시간 제한이 있어서
+ * 둘을 한 요청에 넣으면 느린 날 끊길 수 있음. 나누면 AI가 실패해도 이력서는 저장돼 버튼으로 다시 시도할 수 있음.
  *
  * 파일 자체는 브라우저가 Supabase Storage로 직접 올립니다. (Vercel 요청 크기 4.5MB 제한 회피)
  * 여기서는 "올린 위치(path)"만 받아서 → Storage에서 내려받기 → 텍스트 추출 → resumes에 저장합니다.
@@ -71,7 +82,8 @@ export async function processResume(input: {
       file_name: fileName,
       extracted_text: text || null,
       created_at: new Date().toISOString(), // 교체 시 "올린 날짜"도 새로
-      // 초안은 옛 이력서에서 나온 것 → 교체하면 비움 (이미 저장한 경험은 그대로)
+      // 새 이력서로는 아직 경험을 만들지 않음 (이미 저장한 경험은 그대로)
+      // drafts는 예전 "초안 검토" 방식의 칸. 지금은 쓰지 않지만 되돌릴 수 있게 남겨 둠 (#14)
       drafts: null,
       drafts_created_at: null,
     },
@@ -87,6 +99,8 @@ export async function processResume(input: {
   }
 
   revalidatePath("/resume");
+  // 경험이 없을 때 /experiences에서도 올릴 수 있음 → 경험 만들기가 실패해도 "올려 둔 이력서"가 보이게
+  revalidatePath("/experiences");
   return { ok: true };
 }
 
@@ -122,4 +136,109 @@ export async function deleteResume(): Promise<{ error?: string }> {
 
   revalidatePath("/resume");
   return {};
+}
+
+export type CreateExperiencesResult =
+  | { ok: true; created: number; skipped: string[] }
+  | { ok: false; error: string };
+
+/**
+ * 이력서 → AI 경험 초안 → 바로 내 경험으로 저장 (W3-1b 개편, plan-revisions #14).
+ *
+ * 검토 화면 없이 저장하는 대신 경험마다 ai_draft(원문 근거·경고·확인 여부)를 남깁니다.
+ * → 목록에 "AI 초안 · 확인 전", 수정 화면에 이력서 원문 근거를 보여주고, 수정 화면에서 저장하면 확인함.
+ * 이미 제목이 비슷한 경험이 있으면 건너뜁니다 (이력서를 다시 올리거나 다시 만들 때 중복 방지).
+ */
+export async function createExperiencesFromResume(): Promise<CreateExperiencesResult> {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const [{ data: resume, error: resumeError }, profile] = await Promise.all([
+    supabase
+      .from("resumes")
+      .select("id, extracted_text")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    getMyProfile(),
+  ]);
+  if (resumeError) return { ok: false, error: "이력서를 불러오지 못했어요." };
+  if (!resume) return { ok: false, error: "먼저 이력서를 올려 주세요." };
+
+  const text = resume.extracted_text ?? "";
+  if (countTextChars(text) < MIN_TEXT_CHARS) {
+    return {
+      ok: false,
+      error:
+        "이력서에서 읽은 글자가 너무 적어요. 글자를 선택할 수 있는 PDF로 다시 올려 주세요.",
+    };
+  }
+  // 직무는 AI에게 묻지 않고 내 직군을 씀 (온보딩을 마쳐야 여기 올 수 있음)
+  const jobCategory = JOB_CATEGORIES.find((c) => c === profile?.job_category);
+  if (!jobCategory) {
+    return { ok: false, error: "직군을 먼저 선택해 주세요." };
+  }
+
+  let drafts: CheckedDraft[];
+  try {
+    // 본인 이름은 AI에 보내기 전에 가림 (이메일·전화번호는 mask.ts가 패턴으로 가림)
+    ({ data: drafts } = await generateExperienceDrafts({
+      resumeText: text,
+      maskNames: [profile?.display_name],
+    }));
+  } catch (llmError) {
+    console.error("[createExperiencesFromResume]", llmError);
+    return {
+      ok: false,
+      error: llmErrorMessage(
+        llmError,
+        "경험을 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
+      ),
+    };
+  }
+  if (drafts.length === 0) {
+    return {
+      ok: false,
+      error:
+        "이력서에서 경험을 찾지 못했어요. 프로젝트·업무에서 한 일이 적힌 줄이 있어야 해요. 직접 입력할 수도 있어요.",
+    };
+  }
+
+  const { data: existing, error: existingError } = await supabase
+    .from("experiences")
+    .select("title");
+  if (existingError) {
+    return {
+      ok: false,
+      error: "내 경험을 불러오지 못했어요. 다시 시도해 주세요.",
+    };
+  }
+
+  const plan = planDraftExperiences(drafts, existing, jobCategory);
+  if (plan.invalid.length > 0) {
+    console.error("[createExperiencesFromResume] 폼 검사 실패", plan.invalid);
+  }
+
+  if (plan.rows.length > 0) {
+    // user_id는 보내지 않음: DB 기본값(auth.uid())이 채우고 RLS가 본인 행만 허용
+    const { error: insertError } = await supabase
+      .from("experiences")
+      .insert(plan.rows);
+    if (insertError) {
+      console.error("[createExperiencesFromResume] 저장 실패", insertError);
+      return {
+        ok: false,
+        error: "경험을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.",
+      };
+    }
+  }
+
+  // 이 이력서로 경험을 만든 시각 기록 (지금 화면에서는 안 씀. 기록용)
+  await supabase
+    .from("resumes")
+    .update({ drafts_created_at: new Date().toISOString() })
+    .eq("id", resume.id);
+
+  revalidatePath("/experiences");
+  revalidatePath("/resume");
+  return { ok: true, created: plan.rows.length, skipped: plan.skipped };
 }

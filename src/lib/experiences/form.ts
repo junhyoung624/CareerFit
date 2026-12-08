@@ -5,7 +5,7 @@ import type {
 
 /**
  * 경험 폼 ↔ DB 변환 도우미.
- * 직접 등록(experiences/actions.ts)과 초안 저장(experiences/drafts/actions.ts)이 함께 씁니다.
+ * 직접 등록·수정(experiences/actions.ts)에서 씁니다. (AI 초안 저장은 lib/experiences/ai-draft.ts)
  * ("use server" 파일은 async 함수만 내보낼 수 있어서 일반 함수는 여기에 둡니다.)
  */
 

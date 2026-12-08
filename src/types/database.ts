@@ -58,6 +58,7 @@ export type Database = {
       }
       experiences: {
         Row: {
+          ai_draft: Json | null
           created_at: string
           evidence_urls: string[]
           id: string
@@ -74,6 +75,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ai_draft?: Json | null
           created_at?: string
           evidence_urls?: string[]
           id?: string
@@ -89,6 +91,7 @@ export type Database = {
           work?: string | null
         }
         Update: {
+          ai_draft?: Json | null
           created_at?: string
           evidence_urls?: string[]
           id?: string

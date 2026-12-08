@@ -2,6 +2,7 @@ import { FileText, TriangleAlert } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { countTextChars, MIN_TEXT_CHARS } from "@/lib/resumes/schema";
 import { DeleteResumeButton } from "./DeleteResumeButton";
+import { ExtractedTextDialog } from "./ExtractedTextDialog";
 
 type Props = {
   fileName: string;
@@ -14,7 +15,11 @@ const dateFormat = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
 });
 
-/** 등록된 이력서 정보 + 추출 텍스트 미리보기 (서버 컴포넌트) */
+/**
+ * 등록된 이력서 정보 (서버 컴포넌트).
+ * 추출 텍스트는 화면을 차지하지 않게 누르면 팝업으로 보여줌 (2026-12-08).
+ * 글자가 제대로 읽혔는지 확인 + AI에 무엇이 쓰이는지 사용자가 볼 수 있게 (개인정보 투명성)
+ */
 export function ResumePreview({ fileName, extractedText, createdAt }: Props) {
   const chars = countTextChars(extractedText);
   const tooLittleText = chars < MIN_TEXT_CHARS;
@@ -58,21 +63,7 @@ export function ResumePreview({ fileName, extractedText, createdAt }: Props) {
         </div>
       )}
 
-      {extractedText && (
-        // 기본으로 접어둡니다: 날것의 텍스트를 "정리된 결과"로 오해하지 않도록
-        <details className="rounded-control border border-line">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-fg select-none hover:bg-paper">
-            추출 확인용 원문
-            <span className="mt-0.5 block font-normal text-fg-muted">
-              글자가 제대로 읽혔는지 확인하는 용도예요. 줄바꿈이 어색해도
-              괜찮아요. 경험별 정리는 AI가 해요.
-            </span>
-          </summary>
-          <pre className="max-h-[28rem] overflow-auto border-t border-line px-4 py-3 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg">
-            {extractedText}
-          </pre>
-        </details>
-      )}
+      {extractedText && <ExtractedTextDialog text={extractedText} />}
     </Card>
   );
 }
