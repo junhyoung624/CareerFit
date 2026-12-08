@@ -1,15 +1,11 @@
 import type { ReactNode } from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
-import { Card } from "@/components/ui/Card";
 import { EvidenceQuote } from "@/components/ui/EvidenceQuote";
 import {
   createEvidenceChecker,
   type StoredJobAnalysis,
 } from "@/lib/jobs/analysis";
 import type { ExperienceLevel, JobRequirement } from "@/lib/llm/schemas";
-import { formatJobDate } from "../../_components/JobMeta";
-import { AnalyzeJobButton } from "./AnalyzeJobButton";
-import { OriginalLinkButton } from "./OriginalLinkButton";
 
 const LEVEL_LABEL: Record<ExperienceLevel, string> = {
   entry: "신입",
@@ -19,16 +15,17 @@ const LEVEL_LABEL: Record<ExperienceLevel, string> = {
 };
 
 type Props = {
-  jobId: string;
   stored: StoredJobAnalysis;
   /** 근거 문장 대조용 공고 원문 */
   rawText: string;
-  /** 공고 원문 사이트 주소 (있으면 "원문 보기" 버튼) */
-  url: string | null;
 };
 
-/** 공고 분석 결과 (W3-2). 항목마다 펼치면 공고 원문 근거 문장이 보입니다. */
-export function JobAnalysisView({ jobId, stored, rawText, url }: Props) {
+/**
+ * 공고 분석 결과 (W3-2에서 만들고, W3-3b에서 공고 상세 → 매칭 결과 화면으로 옮김).
+ * 항목마다 펼치면 공고 원문 근거 문장이 보입니다.
+ * 제목·다시 분석 버튼은 감싸는 쪽(analyses/[id]/page.tsx)에 있습니다.
+ */
+export function JobAnalysisView({ stored, rawText }: Props) {
   const { analysis } = stored;
   const isInSource = createEvidenceChecker(rawText);
 
@@ -50,21 +47,7 @@ export function JobAnalysisView({ jobId, stored, rawText, url }: Props) {
       : "");
 
   return (
-    <Card padding="lg" className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="font-semibold text-fg">AI 공고 분석</h2>
-          <p className="text-sm text-fg-subtle">
-            {formatJobDate(stored.analyzedAt)} 분석 · 항목을 누르면 공고 원문
-            근거가 보여요
-          </p>
-        </div>
-        <div className="flex flex-wrap items-start gap-2">
-          {url && <OriginalLinkButton url={url} />}
-          <AnalyzeJobButton jobId={jobId} reanalyze />
-        </div>
-      </div>
-
+    <div className="flex flex-col gap-6">
       {unverifiedCount > 0 && (
         <p className="flex gap-2 rounded-card bg-needs-check-soft p-3 text-sm text-fg">
           <TriangleAlert
@@ -150,9 +133,9 @@ export function JobAnalysisView({ jobId, stored, rawText, url }: Props) {
 
       <p className="text-sm text-fg-subtle">
         AI가 공고를 정리한 결과라 빠지거나 다르게 읽은 부분이 있을 수 있어요.
-        아래 ‘공고 본문 보기’에서 원문과 함께 확인해 주세요.
+        공고 원문과 함께 확인해 주세요.
       </p>
-    </Card>
+    </div>
   );
 }
 

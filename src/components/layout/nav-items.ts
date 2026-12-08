@@ -4,4 +4,5 @@ export type NavItem = { href: string; label: string };
 export const NAV_ITEMS: NavItem[] = [
   { href: "/jobs", label: "내 공고" },
   { href: "/experiences", label: "내 경험" },
+  { href: "/analyses", label: "매칭" },
 ];

@@ -50,6 +50,7 @@ import { createClient } from "@/lib/supabase/server";
  * - copySampleJob: 가상 예시 공고를 내 공고로 복사 (source=sample)
  * W3-2 (공고 분석):
  * - analyzeJob: 공고 본문을 AI로 분석해 job_postings.summary에 저장
+ *   W3-3b부터 화면에서 직접 부르지 않고, 매칭 버튼(analyses/_components/MatchButton)이 매칭 전에 부름
  */
 
 export async function importJobFromUrl(
@@ -462,6 +463,6 @@ export async function analyzeJob(id: string): Promise<{ error?: string }> {
     };
   }
 
-  revalidatePath(`/jobs/${id}`);
+  revalidatePath("/analyses");
   return {};
 }

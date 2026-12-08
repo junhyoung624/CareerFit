@@ -23,8 +23,8 @@ src/
     onboarding/            # 직군 선택
     resume/                # 이력서 PDF 업로드·텍스트 미리보기
     experiences/           # 경험 등록·목록·수정
-    jobs/                  # 내 공고 목록 · new(공고 가져오기) · [id] 상세
-    analyses/[id]/         # 분석 결과
+    jobs/                  # 내 공고 목록 · new(공고 가져오기) · [id] 상세(본문·수정·삭제만)
+    analyses/              # 매칭 탭: 공고 골라 매칭(분석 없으면 분석부터) · 매칭 기록 · [id] 결과(+공고 분석 보기)
     api/                   # Route Handlers
   components/
     ui/                    # 버튼, 인풋, 카드, 스켈레톤, 빈 상태, 에러 박스
@@ -42,8 +42,9 @@ supabase/migrations/       # SQL 마이그레이션
 - `experiences` (id, user_id, title, job_category, role, tools text[], work, problem, solution, result, evidence_url, created_at, updated_at) — work = 한 일(매칭의 핵심 근거), problem·solution = 문제 해결 사례(선택). 마이그레이션 0007
 - `resumes` (id, user_id unique, file_path, file_name, extracted_text, drafts jsonb, drafts_created_at, created_at) — 사용자당 1개, 다시 올리면 교체(초안도 비움). drafts = AI 경험 초안 목록(W3-1b, 0006). 원본 PDF는 비공개 Storage 버킷 `resumes`의 `{user_id}/{uuid}.pdf`, 브라우저가 Storage로 직접 업로드(Vercel 4.5MB 요청 제한 때문)
 - `job_postings` (id, user_id, source, external_id, url, title, company, summary jsonb, raw_text, created_at) — source: `url`(URL에서 본문 추출) / `pdf`(공고 인쇄 PDF에서 추출) / `paste`(직접 붙여넣기) / `image`(이미지 OCR, 보류: 2026-12-07 MVP에서 제외) / `sample`(예시 공고). 마이그레이션 0004·0005. 공고 PDF는 비공개 버킷 `job-pdfs`에 임시 업로드 후 글자 추출 즉시 삭제
-- 공고 분석(W3-2) 결과는 `job_postings.summary`에 `{ version, analysis, model, analyzedAt }`로 저장 (`src/lib/jobs/analysis.ts`). 본문을 수정하면 비움
+- 공고 분석(W3-2) 결과는 매칭 버튼이 매칭 전에 필요할 때 만들어 `job_postings.summary`에 `{ version, analysis, model, analyzedAt }`로 저장 (`src/lib/jobs/analysis.ts`). 본문을 수정하면 비움
 - `analyses` (id, user_id, job_posting_id, status(pending|done|failed), result jsonb, error, created_at, updated_at)
+- 경험 매칭(W3-3) 결과는 `analyses.result`에 `{ version, logicVersion, items, experiences(id·title·updatedAt), model, jobAnalyzedAt, matchedAt }`로 저장 (`src/lib/analyses/match.ts`). 요구사항은 서버가 공고 분석의 필수·우대 역량으로 만들고(r1…), AI는 번호별 판정만 함. 후처리: 없는 경험 id·경험에 없는 인용은 버리고, 근거 없거나 요구 기술이 근거 경험에 없는 confirmed는 needs_check
 - `job_category` 코드: `dev` / `design` / `marketing` / `planning` / `sales_office` (`src/types/job-category.ts`)
 - 모든 테이블에 RLS: `user_id = auth.uid()` 인 행만 읽기/쓰기
 
@@ -60,6 +61,7 @@ supabase/migrations/       # SQL 마이그레이션
 - `confirmed`에는 반드시 근거(어떤 경험의 어떤 내용인지)를 포함
 - 합격 가능성 점수·단정 표현 금지
 - LLM 출력은 JSON으로 받고 zod로 검증, 실패 시 1회 재시도 후 에러 상태 표시
+- `temperature`는 지정하지 않음 (Gemini 3 공식 권장: 기본값 1.0 유지, 낮추면 반복·품질 저하 위험). 대신 매칭은 공고 분석·경험이 지난 매칭과 같으면 AI를 다시 부르지 않고 지난 결과를 보여줌 (같은 입력 = 같은 결과). **매칭 프롬프트나 후처리를 고치면 `MATCH_LOGIC_VERSION`(src/lib/analyses/match.ts)을 올릴 것** (안 올리면 고치기 전 결과가 계속 재사용됨)
 - 경험 확보 기본 흐름: 이력서 업로드 → AI가 경험 초안 생성 → 사용자가 확인·수정한 것만 `experiences`에 저장. 직접 입력은 보조 경로
 - 초안에는 이력서에 없는 내용을 만들어내지 않음 (모르면 비워둠)
 - 매칭·지원 전략은 저장된 `experiences` 기준 (공고마다 이력서 전체를 다시 보내지 않음)

@@ -26,15 +26,13 @@ const validJobAnalysis = {
 const validMatchResult = {
   items: [
     {
-      requirement: "React 실무 2년 이상",
-      kind: "required",
+      requirementId: "r1",
       status: "confirmed",
-      evidence: [{ experienceId: "exp-1", quote: "React로 관리자 화면 개발" }],
+      evidence: [{ experienceId: "e1", quote: "React로 관리자 화면 개발" }],
       comment: "React 경험이 확인됩니다.",
     },
     {
-      requirement: "GraphQL 경험",
-      kind: "preferred",
+      requirementId: "r2",
       status: "missing",
       evidence: [],
       comment: "등록된 경험에서 찾지 못했습니다.",

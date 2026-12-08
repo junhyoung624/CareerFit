@@ -1,0 +1,168 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import {
+  buildRequirements,
+  isSameMatchInput,
+  MATCH_EXPERIENCES_MAX,
+  MATCH_LOGIC_VERSION,
+  parseStoredMatch,
+  type StoredMatch,
+} from "@/lib/analyses/match";
+import { getMyProfile, requireUser } from "@/lib/auth/session";
+import { parseStoredJobAnalysis } from "@/lib/jobs/analysis";
+import { llmErrorMessage } from "@/lib/llm/errors";
+import { matchExperiences } from "@/lib/llm/job-match";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * 경험 매칭(W3-3) Server Action.
+ *
+ * analyses 행의 상태: pending(분석 중) → done(result 채움) | failed(error 채움)
+ * 먼저 pending 행을 만들고 AI를 부르는 이유: 중간에 실패해도 "언제 무엇이 실패했는지" 기록이 남음 (W4-2 분석 기록)
+ * user_id는 보내지 않습니다: DB 기본값(auth.uid())이 채우고, RLS가 내 공고에만 만들 수 있게 막습니다.
+ *
+ * 공고 분석·경험이 지난 매칭 때와 같으면 AI를 다시 부르지 않고 지난 결과로 보냅니다 (?reused=1).
+ * AI는 같은 입력에도 답이 조금씩 달라서, 다시 누를 때마다 판정이 바뀌면 결과를 믿기 어렵기 때문.
+ */
+export async function createMatchAnalysis(
+  jobPostingId: string,
+): Promise<{ error?: string }> {
+  await requireUser();
+  if (!z.uuid().safeParse(jobPostingId).success) {
+    return { error: "잘못된 요청입니다." };
+  }
+
+  const supabase = await createClient();
+  const [
+    { data: job, error: jobError },
+    { data: experiences, error: expError },
+    { data: latest },
+  ] = await Promise.all([
+    supabase
+      .from("job_postings")
+      .select("id, summary")
+      .eq("id", jobPostingId)
+      .maybeSingle(),
+    supabase
+      .from("experiences")
+      .select(
+        "id, title, role, tools, work, problem, solution, result, updated_at",
+      )
+      .order("updated_at", { ascending: false })
+      .limit(MATCH_EXPERIENCES_MAX),
+    // 이 공고의 가장 최근 성공 매칭 (입력이 같은지 비교용. 조회 실패면 없는 것으로 보고 새로 매칭)
+    supabase
+      .from("analyses")
+      .select("id, result")
+      .eq("job_posting_id", jobPostingId)
+      .eq("status", "done")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (jobError || expError) {
+    return {
+      error: "공고나 경험을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+  if (!job) return { error: "공고를 찾지 못했어요. 이미 삭제됐을 수 있어요." };
+
+  const stored = parseStoredJobAnalysis(job.summary);
+  if (!stored) return { error: "먼저 공고를 분석해 주세요." };
+
+  const requirements = buildRequirements(stored.analysis);
+  if (requirements.length === 0) {
+    return {
+      error:
+        "공고 분석에서 필수·우대 역량을 찾지 못했어요. 공고 본문을 확인한 뒤 다시 분석해 주세요.",
+    };
+  }
+  if (experiences.length === 0) {
+    return { error: "등록된 경험이 없어요. 경험을 먼저 등록해 주세요." };
+  }
+
+  // 지난 매칭과 입력이 같으면 AI를 부르지 않고 지난 결과로
+  const previous = parseStoredMatch(latest?.result);
+  if (
+    latest &&
+    previous &&
+    isSameMatchInput(previous, {
+      jobAnalyzedAt: stored.analyzedAt,
+      experiences: experiences.map((e) => ({
+        id: e.id,
+        updatedAt: e.updated_at,
+      })),
+    })
+  ) {
+    redirect(`/analyses/${latest.id}?reused=1`);
+  }
+
+  const { data: created, error: insertError } = await supabase
+    .from("analyses")
+    .insert({ job_posting_id: jobPostingId, status: "pending" })
+    .select("id")
+    .single();
+  if (insertError) {
+    return { error: "매칭을 시작하지 못했어요. 잠시 후 다시 시도해 주세요." };
+  }
+  const analysisId = created.id;
+
+  // 경험 글에 본인 이름이 들어 있을 수 있어 보내기 전에 가림
+  const profile = await getMyProfile();
+
+  let result: StoredMatch;
+  try {
+    const matched = await matchExperiences({
+      requirements,
+      experiences,
+      toolNames: stored.analysis.tools.map((tool) => tool.item),
+      maskNames: [profile?.display_name],
+    });
+    result = {
+      version: 1,
+      logicVersion: MATCH_LOGIC_VERSION,
+      items: matched.data,
+      experiences: experiences.map(({ id, title, updated_at }) => ({
+        id,
+        title,
+        updatedAt: updated_at,
+      })),
+      model: matched.model,
+      jobAnalyzedAt: stored.analyzedAt,
+      matchedAt: new Date().toISOString(),
+    };
+  } catch (llmError) {
+    console.error("[createMatchAnalysis]", llmError);
+    const message = llmErrorMessage(
+      llmError,
+      "경험을 매칭하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    );
+    await supabase
+      .from("analyses")
+      .update({ status: "failed", error: message })
+      .eq("id", analysisId);
+    return { error: message };
+  }
+
+  const { error: saveError } = await supabase
+    .from("analyses")
+    .update({ status: "done", result, error: null })
+    .eq("id", analysisId);
+  if (saveError) {
+    await supabase
+      .from("analyses")
+      .update({ status: "failed", error: "결과 저장 실패" })
+      .eq("id", analysisId);
+    return {
+      error: "매칭 결과를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+
+  revalidatePath("/analyses");
+  // redirect는 내부적으로 예외를 던지므로 try 밖에서 호출
+  redirect(`/analyses/${analysisId}`);
+}

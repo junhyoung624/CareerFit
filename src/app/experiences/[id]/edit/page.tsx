@@ -38,10 +38,10 @@ export default async function EditExperiencePage(
   return (
     <Container size="narrow" className="flex flex-col gap-6 py-8 sm:py-12">
       <Link
-        href="/experiences"
+        href="/experiences/drafts"
         className="inline-flex w-fit items-center gap-1 text-sm text-fg-muted hover:text-fg"
       >
-        <ArrowLeft className="size-4" aria-hidden />내 경험으로
+        <ArrowLeft className="size-4" aria-hidden />초안 목록으로
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1.5">

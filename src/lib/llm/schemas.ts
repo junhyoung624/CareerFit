@@ -64,24 +64,37 @@ export type JobRequirement = z.infer<typeof jobRequirementSchema>;
 export type ExperienceLevel = (typeof EXPERIENCE_LEVELS)[number];
 export type JobAnalysis = z.infer<typeof jobAnalysisSchema>;
 
-// ─── 2) MatchResult: 경험 매칭 (호출은 W3-3) ─────────────────
+// ─── 2) MatchResult: 경험 매칭 (W3-3) ───────────────────────
 
 export const matchEvidenceSchema = z.object({
-  experienceId: z.string().trim().min(1).describe("근거가 된 경험의 id"),
-  quote: z.string().trim().min(1).describe("그 경험에서 그대로 인용한 내용"),
+  experienceId: z
+    .string()
+    .trim()
+    .min(1)
+    .describe('근거가 된 경험의 id (<experience id="e1">의 e1)'),
+  quote: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("그 경험 내용에서 고치지 않고 그대로 옮긴 부분"),
 });
 
 /**
- * 요구사항 하나에 대한 매칭 결과.
+ * 요구사항 하나에 대한 매칭 결과 (AI가 돌려주는 모양).
  *
- * "confirmed인데 근거가 없음", "없는 경험 id를 근거로 듦"은 여기서 거부하지 않습니다.
- * 스키마에서 거부하면 응답 전체가 실패 → 재시도가 되는데, 그보다 W3-3 서버 후처리에서
- * 해당 항목만 needs_check로 내리는 편이 결과를 살릴 수 있기 때문입니다.
- * (스키마 = 모양 검사, 후처리 = 내용 검사로 역할을 나눔)
+ * - 요구사항 문장·필수/우대는 AI에게 받지 않고 번호(requirementId: r1, r2…)만 받습니다.
+ *   문장은 서버가 공고 분석 결과에서 채움 → AI가 요구사항을 지어내거나 바꿔 쓸 수 없음 (lib/analyses/match.ts)
+ * - "confirmed인데 근거가 없음", "없는 경험 id를 근거로 듦"은 여기서 거부하지 않습니다.
+ *   스키마에서 거부하면 응답 전체가 실패 → 재시도가 되는데, 그보다 서버 후처리에서
+ *   해당 항목만 needs_check로 내리는 편이 결과를 살릴 수 있기 때문입니다.
+ *   (스키마 = 모양 검사, 후처리 = 내용 검사로 역할을 나눔)
  */
 export const matchItemSchema = z.object({
-  requirement: z.string().trim().min(1).describe("공고 요구사항"),
-  kind: z.enum(["required", "preferred"]).describe("필수 / 우대"),
+  requirementId: z
+    .string()
+    .trim()
+    .min(1)
+    .describe('요구사항 번호 (<requirement id="r1">의 r1)'),
   status: z.enum(MATCH_STATUSES),
   evidence: z
     .array(matchEvidenceSchema)

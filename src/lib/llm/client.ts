@@ -176,6 +176,10 @@ export async function generateJson<S extends z.ZodType>({
           systemInstruction,
           responseMimeType: "application/json",
           responseJsonSchema,
+          // temperature는 일부러 지정하지 않음 (Gemini 3 기본값 1.0).
+          // Google이 Gemini 3 모델은 1.0 유지를 강하게 권장하고, 낮추면 반복(looping)·품질 저하가 생길 수 있다고 경고함.
+          // 같은 입력에 같은 결과가 필요한 매칭은 "입력이 같으면 AI를 다시 부르지 않음"으로 해결 (analyses/actions.ts)
+          // 경위: docs/llm-measurements.md "W3-3 보완"
           abortSignal: timeoutSignal,
         },
       });

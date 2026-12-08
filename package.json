@@ -12,7 +12,8 @@
     "db:types": "supabase gen types typescript --remote=wofovohtxibslqglghfp --schema public > src/types/database.ts",
     "test": "vitest run",
     "llm:try": "tsx --conditions=react-server scripts/try-job-analysis.ts",
-    "llm:drafts": "tsx --conditions=react-server scripts/try-experience-drafts.ts"
+    "llm:drafts": "tsx --conditions=react-server scripts/try-experience-drafts.ts",
+    "llm:match": "tsx --conditions=react-server scripts/try-job-match.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
