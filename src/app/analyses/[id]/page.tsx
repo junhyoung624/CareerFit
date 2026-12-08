@@ -19,6 +19,7 @@ import {
   type CheckedMatchItem,
 } from "@/lib/analyses/match";
 import { requireOnboardedUser } from "@/lib/auth/session";
+import { experienceAnchor } from "@/lib/experiences/anchor";
 import {
   parseStoredJobAnalysis,
   type StoredJobAnalysis,
@@ -29,12 +30,13 @@ import { formatJobDate } from "../../jobs/_components/JobMeta";
 import { OriginalLinkButton } from "../../jobs/_components/OriginalLinkButton";
 import { JobAnalysisView } from "../_components/JobAnalysisView";
 import { MatchButton } from "../_components/MatchButton";
+import { SupplementForm } from "../_components/SupplementForm";
 
 export const metadata: Metadata = { title: "매칭 결과" };
 
 /**
- * 매칭 결과 (W3-3: 기본 목록, W3-3b: 매칭 탭에서 들어옴 + 공고 분석을 여기서 확인).
- * 색·아이콘 정리, 근거 경험 카드로 이동, "확인 필요" 보충 입력은 W3-4에서 다듬습니다.
+ * 매칭 결과 (W3-3: 기본 목록, W3-3b: 매칭 탭에서 들어옴 + 공고 분석을 여기서 확인,
+ * W3-4: 상태별 색 띠·요약 배지, 근거 경험 카드로 이동, "확인 필요"·"정보 부족" 보충 입력).
  */
 export default async function AnalysisPage(props: PageProps<"/analyses/[id]">) {
   const { id } = await props.params;
@@ -61,23 +63,27 @@ export default async function AnalysisPage(props: PageProps<"/analyses/[id]">) {
   // 공고의 "지금" 분석 (본문을 고치면 비워짐 → null)
   const jobAnalysis = parseStoredJobAnalysis(job?.summary);
 
+  // 지금 있는 내 경험 (보충할 경험 고르기 · 근거 경험이 아직 있는지 · 바뀌었는지 비교)
+  // 조회 실패면 null: 보충 입력만 숨기고 결과는 그대로 보여줌
+  const { data: experiences } = stored
+    ? await supabase
+        .from("experiences")
+        .select("id, title, updated_at")
+        .order("updated_at", { ascending: false })
+    : { data: null };
+
   // 이 결과 이후 공고 분석이나 경험이 바뀌었는지 (바뀌었으면 "다시 매칭" 안내)
   let changedSince = false;
   if (stored) {
-    const { data: experiences } = await supabase
-      .from("experiences")
-      .select("id, updated_at")
-      .order("updated_at", { ascending: false })
-      .limit(MATCH_EXPERIENCES_MAX);
     changedSince =
       !jobAnalysis ||
       (experiences
         ? !isSameMatchInput(stored, {
             jobAnalyzedAt: jobAnalysis.analyzedAt,
-            experiences: experiences.map((e) => ({
-              id: e.id,
-              updatedAt: e.updated_at,
-            })),
+            // 매칭할 때와 같은 기준 (최근 수정 순 MATCH_EXPERIENCES_MAX개)
+            experiences: experiences
+              .slice(0, MATCH_EXPERIENCES_MAX)
+              .map((e) => ({ id: e.id, updatedAt: e.updated_at })),
           })
         : // 경험 조회 실패면 공고 분석만 비교 (안내를 못 할 뿐 결과는 그대로 보여줌)
           jobAnalysis.analyzedAt !== stored.jobAnalyzedAt);
@@ -143,6 +149,8 @@ export default async function AnalysisPage(props: PageProps<"/analyses/[id]">) {
         />
       ) : (
         <MatchResultList
+          analysisId={analysis.id}
+          experiences={experiences?.map(({ id, title }) => ({ id, title }))}
           items={stored.items}
           reused={reused === "1" && !changedSince}
           staleNotice={changedSince && retryButton}
@@ -226,10 +234,15 @@ function JobAnalysisSection({
 }
 
 function MatchResultList({
+  analysisId,
+  experiences,
   items,
   reused,
   staleNotice,
 }: {
+  analysisId: string;
+  /** 지금 있는 내 경험 (조회 실패면 undefined) */
+  experiences: ExperienceOption[] | undefined;
   items: CheckedMatchItem[];
   /** 입력이 같아 AI를 다시 부르지 않고 이 결과로 왔는지 */
   reused: boolean;
@@ -274,17 +287,21 @@ function MatchResultList({
         </div>
       )}
 
-      <p className="text-sm text-fg-muted">
-        요구사항 {items.length}개 ·{" "}
-        {MATCH_STATUSES.map(
-          (status) => `${STATUS_META[status].label} ${counts[status]}`,
-        ).join(" · ")}
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-fg-muted">요구사항 {items.length}개</span>
+        {MATCH_STATUSES.map((status) => (
+          <StatusBadge key={status} status={status} count={counts[status]} />
+        ))}
+      </div>
 
       <ul className="flex flex-col gap-3">
         {items.map((item) => (
           <li key={item.requirementId}>
-            <MatchItemCard item={item} />
+            <MatchItemCard
+              item={item}
+              analysisId={analysisId}
+              experiences={experiences}
+            />
           </li>
         ))}
       </ul>
@@ -292,9 +309,30 @@ function MatchResultList({
   );
 }
 
-function MatchItemCard({ item }: { item: CheckedMatchItem }) {
+type ExperienceOption = { id: string; title: string };
+
+function MatchItemCard({
+  item,
+  analysisId,
+  experiences,
+}: {
+  item: CheckedMatchItem;
+  analysisId: string;
+  experiences: ExperienceOption[] | undefined;
+}) {
+  // 근거 경험이 지워졌으면 링크 없이 제목만 (경험 조회 실패면 일단 링크)
+  const exists = (id: string) =>
+    !experiences || experiences.some((e) => e.id === id);
+  // 보충할 경험 기본값: AI가 근거로 든 경험 중 지금도 있는 첫 번째
+  const defaultExperienceId = item.evidence.find((e) =>
+    exists(e.experienceId),
+  )?.experienceId;
+  const canSupplement = item.status !== "confirmed" && experiences;
+
   return (
-    <Card className="flex flex-col gap-3">
+    <Card
+      className={`flex flex-col gap-3 border-l-4 ${STATUS_META[item.status].bar}`}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge status={item.status} />
         <span className="text-sm text-fg-subtle">
@@ -320,12 +358,18 @@ function MatchItemCard({ item }: { item: CheckedMatchItem }) {
         <EvidenceQuote
           key={`${evidence.experienceId}-${evidence.quote}`}
           source={
-            <Link
-              href={`/experiences/${evidence.experienceId}/edit`}
-              className="underline underline-offset-2 hover:text-fg"
-            >
-              {evidence.experienceTitle}
-            </Link>
+            exists(evidence.experienceId) ? (
+              // Link(클라이언트 이동)는 history.pushState라 CSS :target이 갱신되지 않음
+              // → 일반 <a>로 페이지를 새로 열어 목록에서 해당 카드가 강조되게 함
+              <a
+                href={`/experiences#${experienceAnchor(evidence.experienceId)}`}
+                className="underline underline-offset-2 hover:text-fg"
+              >
+                {evidence.experienceTitle}
+              </a>
+            ) : (
+              `${evidence.experienceTitle} (삭제된 경험)`
+            )
           }
         >
           {evidence.quote}
@@ -338,6 +382,14 @@ function MatchItemCard({ item }: { item: CheckedMatchItem }) {
             <li key={note}>· {note}</li>
           ))}
         </ul>
+      )}
+
+      {canSupplement && (
+        <SupplementForm
+          analysisId={analysisId}
+          experiences={experiences}
+          defaultExperienceId={defaultExperienceId}
+        />
       )}
     </Card>
   );

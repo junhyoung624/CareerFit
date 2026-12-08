@@ -6,6 +6,7 @@ import { buttonStyles } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBox } from "@/components/ui/ErrorBox";
 import { requireOnboardedUser } from "@/lib/auth/session";
+import { experienceAnchor } from "@/lib/experiences/anchor";
 import { createClient } from "@/lib/supabase/server";
 import { JOB_CATEGORIES, JOB_CATEGORY_LABELS } from "@/types/job-category";
 import { ExperienceCard } from "../_components/ExperienceCard";
@@ -90,7 +91,12 @@ export default async function ExperiencesPage() {
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
           {experiences.map((experience) => (
-            <li key={experience.id}>
+            <li
+              key={experience.id}
+              // 매칭 결과의 근거 링크(#experience-{id})로 오면 이 카드로 스크롤하고 테두리로 표시
+              id={experienceAnchor(experience.id)}
+              className="scroll-mt-24 rounded-card target:ring-2 target:ring-ink target:ring-offset-2"
+            >
               <ExperienceCard experience={experience} />
             </li>
           ))}

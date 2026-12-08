@@ -12,6 +12,11 @@ import {
   type StoredMatch,
 } from "@/lib/analyses/match";
 import { getMyProfile, requireUser } from "@/lib/auth/session";
+import {
+  appendToWork,
+  supplementSchema,
+  WORK_MAX_LENGTH,
+} from "@/lib/experiences/supplement";
 import { parseStoredJobAnalysis } from "@/lib/jobs/analysis";
 import { llmErrorMessage } from "@/lib/llm/errors";
 import { matchExperiences } from "@/lib/llm/job-match";
@@ -165,4 +170,72 @@ export async function createMatchAnalysis(
   revalidatePath("/analyses");
   // redirect는 내부적으로 예외를 던지므로 try 밖에서 호출
   redirect(`/analyses/${analysisId}`);
+}
+
+export type SupplementResult =
+  { ok: true; experienceTitle: string } | { ok: false; error: string };
+
+/**
+ * 매칭 결과에서 경험 보충하기 (W3-4).
+ * 고른 경험의 "한 일" 끝에 덧붙이고, AI는 부르지 않습니다.
+ * 경험이 바뀌면 updated_at이 DB 트리거로 갱신되어 결과 화면에 "다시 매칭" 안내가 뜹니다.
+ * (여러 항목을 보충한 뒤 한 번만 다시 매칭하게 하려고 자동으로 매칭하지 않음)
+ */
+export async function supplementExperience(
+  analysisId: string,
+  input: unknown,
+): Promise<SupplementResult> {
+  await requireUser();
+  const parsed = supplementSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
+  }
+  if (!z.uuid().safeParse(analysisId).success) {
+    return { ok: false, error: "잘못된 요청입니다." };
+  }
+  const { experienceId, text } = parsed.data;
+
+  // RLS 덕분에 남의 경험은 조회되지 않음 (null)
+  const supabase = await createClient();
+  const { data: experience, error: readError } = await supabase
+    .from("experiences")
+    .select("id, title, work")
+    .eq("id", experienceId)
+    .maybeSingle();
+  if (readError) {
+    return {
+      ok: false,
+      error: "경험을 불러오지 못했어요. 다시 시도해 주세요.",
+    };
+  }
+  if (!experience) {
+    return {
+      ok: false,
+      error: "경험을 찾지 못했어요. 이미 삭제됐을 수 있어요.",
+    };
+  }
+
+  const work = appendToWork(experience.work, text);
+  if (work === null) {
+    return {
+      ok: false,
+      error: `"${experience.title}"의 한 일이 ${WORK_MAX_LENGTH}자를 넘어요. 내용을 줄이거나 경험 수정 화면에서 정리해 주세요.`,
+    };
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from("experiences")
+    .update({ work })
+    .eq("id", experienceId)
+    .select("id");
+  if (updateError || updated.length === 0) {
+    return {
+      ok: false,
+      error: "저장하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+
+  revalidatePath("/experiences");
+  revalidatePath(`/analyses/${analysisId}`);
+  return { ok: true, experienceTitle: experience.title };
 }
