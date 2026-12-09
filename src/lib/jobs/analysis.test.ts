@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { JobAnalysis } from "@/lib/llm/schemas";
-import { createEvidenceChecker, parseStoredJobAnalysis } from "./analysis";
+import {
+  createEvidenceChecker,
+  isCurrentJobAnalysis,
+  JOB_ANALYSIS_LOGIC_VERSION,
+  parseStoredJobAnalysis,
+} from "./analysis";
 
 const POSTING = `[자격 요건]
 - React와 TypeScript로 웹 서비스를 개발해 본 경험
@@ -68,5 +73,34 @@ describe("parseStoredJobAnalysis", () => {
     expect(
       parseStoredJobAnalysis({ ...valid, analysis: { mainTasks: [] } }),
     ).toBeNull();
+  });
+});
+
+describe("isCurrentJobAnalysis", () => {
+  const stored = {
+    version: 1 as const,
+    analysis,
+    model: "gemini-test",
+    analyzedAt: "2026-12-07T01:23:45.678Z",
+  };
+
+  it("지금 분석 방식 번호면 true", () => {
+    expect(
+      isCurrentJobAnalysis({
+        ...stored,
+        logicVersion: JOB_ANALYSIS_LOGIC_VERSION,
+      }),
+    ).toBe(true);
+  });
+
+  it("번호가 없거나(옛 분석) 다르거나 분석이 없으면 false → 매칭 전에 다시 분석", () => {
+    expect(isCurrentJobAnalysis(stored)).toBe(false);
+    expect(
+      isCurrentJobAnalysis({
+        ...stored,
+        logicVersion: JOB_ANALYSIS_LOGIC_VERSION - 1,
+      }),
+    ).toBe(false);
+    expect(isCurrentJobAnalysis(null)).toBe(false);
   });
 });

@@ -15,7 +15,10 @@ import { ErrorBox } from "@/components/ui/ErrorBox";
 import { STATUS_META } from "@/components/ui/StatusBadge";
 import { countByStatus, parseStoredMatch } from "@/lib/analyses/match";
 import { requireOnboardedUser } from "@/lib/auth/session";
-import { parseStoredJobAnalysis } from "@/lib/jobs/analysis";
+import {
+  isCurrentJobAnalysis,
+  parseStoredJobAnalysis,
+} from "@/lib/jobs/analysis";
 import { createClient } from "@/lib/supabase/server";
 import { MATCH_STATUSES } from "@/types/match";
 import { formatJobDate } from "../jobs/_components/JobMeta";
@@ -138,7 +141,9 @@ export default async function AnalysesPage() {
                   </div>
                   <MatchButton
                     jobPostingId={job.id}
-                    analyzed={parseStoredJobAnalysis(job.summary) !== null}
+                    analyzed={isCurrentJobAnalysis(
+                      parseStoredJobAnalysis(job.summary),
+                    )}
                     variant={matchedAt ? "secondary" : "primary"}
                     align="end"
                   />

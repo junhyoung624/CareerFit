@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getMyProfile, requireUser } from "@/lib/auth/session";
-import type { StoredJobAnalysis } from "@/lib/jobs/analysis";
+import {
+  JOB_ANALYSIS_LOGIC_VERSION,
+  type StoredJobAnalysis,
+} from "@/lib/jobs/analysis";
 import { extractJob, looksLikeJobPosting } from "@/lib/jobs/extract";
 import {
   PDF_NO_TEXT_NOTICE,
@@ -437,6 +440,7 @@ export async function analyzeJob(id: string): Promise<{ error?: string }> {
     });
     summary = {
       version: 1,
+      logicVersion: JOB_ANALYSIS_LOGIC_VERSION,
       analysis: result.data,
       model: result.model,
       analyzedAt: new Date().toISOString(),

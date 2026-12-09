@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createEvidenceChecker } from "@/lib/jobs/analysis";
 import type { JobAnalysis, MatchResult } from "@/lib/llm/schemas";
+import { normalizeSpaces } from "@/lib/text";
 import { MATCH_STATUSES, type MatchStatus } from "@/types/match";
 
 /**
@@ -10,8 +11,11 @@ import { MATCH_STATUSES, type MatchStatus } from "@/types/match";
  * 그래서 AI 응답을 코드로 한 번 더 검사합니다. (스키마 = 모양, 후처리 = 내용)
  *   1) 요구사항: 서버가 만든 목록(r1, r2…) 기준. AI가 빠뜨린 것은 missing으로 채우고, 모르는 번호는 버림
  *   2) 근거: 없는 경험 id, 경험 내용에 없는 인용은 버림
+ *      (여러 칸을 이어 붙인 인용은 문장마다 같은 경험에 있으면 인정, W3-5)
  *   3) 근거가 남지 않은 confirmed → needs_check
- *   4) 요구사항에 나온 기술·도구가 근거 경험에 하나도 없는 confirmed → needs_check
+ *   4) 요구사항에 나온 기술·도구가 근거 경험에 없는 confirmed → needs_check
+ *      ("A 또는 B", "A/B", "A, B 등"은 하나만 있어도 인정, W3-5)
+ *   5) 기술 이름이 없는 요구사항인데 근거가 경험의 기술·도구 목록뿐인 confirmed → needs_check (W3-5)
  *
  * DB를 쓰지 않는 순수 함수라 테스트하기 쉽고, 화면에서도 쓰므로 server-only가 아닙니다.
  */
@@ -110,23 +114,130 @@ function escapeRegExp(value: string) {
  * - "C", "R"처럼 1글자 이름은 아무 데나 걸려서 판단하지 않음 (null)
  */
 export function containsTool(text: string, tool: string): boolean | null {
+  const pattern = toolPattern(tool);
+  return pattern ? pattern.test(text.toLowerCase()) : null;
+}
+
+/** 글 안에서 기술·도구 이름이 나온 위치 (containsTool과 같은 규칙). 없거나 1글자 이름이면 null */
+function findTool(text: string, tool: string) {
+  const found = toolPattern(tool)?.exec(text.toLowerCase());
+  return found
+    ? { start: found.index, end: found.index + found[0].length }
+    : null;
+}
+
+function toolPattern(tool: string) {
   const chunks = tool.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   if (chunks.join("").length < 2) return null;
-  const pattern = new RegExp(
+  return new RegExp(
     `(?<![a-z0-9])${chunks.map(escapeRegExp).join("[^\\p{L}\\p{N}]*")}(?![a-z0-9])`,
     "u",
   );
-  return pattern.test(text.toLowerCase());
 }
+
+/**
+ * 이름이 아니라 종류를 가리키는 말 ("AI 코딩 도구", "협업 툴").
+ * 공고 분석이 tools에 넣어도 경험에 그 글자가 있을 리 없어서, 기술 검사에서 뺍니다. (W3-5)
+ */
+const GENERIC_TOOL = /(?:도구|툴)$/u;
 
 /** 요구사항 문구에 이름이 나온 기술·도구 (공고 분석의 tools 목록 중에서) */
 export function toolsInRequirement(item: string, toolNames: string[]) {
-  return [
-    ...new Set(toolNames.filter((tool) => containsTool(item, tool) === true)),
-  ];
+  return toolGroupsInRequirement(item, toolNames).flat();
 }
 
-// ─── 3) 후처리 ──────────────────────────────────────────────
+/** 두 기술 이름 사이의 글 → 둘 중 하나면 됨(alt) / 나열(list) / 그 밖(break) */
+const ALT_CONNECTOR = /^\s*(?:\/|또는|혹은|or|이나)\s*$/iu;
+const LIST_CONNECTOR = /^\s*[,，]\s*$/u;
+const ETC_AFTER = /^\s*등/u;
+
+/**
+ * 요구사항 문구의 기술·도구를 "이 중 하나만 있으면 되는 묶음"으로 나눕니다. (W3-5)
+ *   "Vue/React 및 TypeScript"            → [Vue, React] [TypeScript]
+ *   "Vue, React 등 프레임워크"            → [Vue, React]
+ *   "HTML5, CSS3, JavaScript/TypeScript"  → [HTML5] [CSS3] [JavaScript, TypeScript]
+ * 쉼표로 나열한 것은 지금처럼 모두 필요합니다 ("HTML, CSS, JavaScript 이해"에서 JavaScript가 없으면 내림).
+ */
+export function toolGroupsInRequirement(
+  item: string,
+  toolNames: string[],
+): string[][] {
+  const spans = [...new Set(toolNames)]
+    .filter((tool) => !GENERIC_TOOL.test(tool.trim()))
+    .flatMap((tool) => {
+      const span = findTool(item, tool);
+      return span ? [{ tool, ...span }] : [];
+    })
+    // 앞에 나온 것부터, 같은 자리면 긴 이름 먼저 ("Next.js"와 "Next")
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+
+  // 겹치는 이름은 앞의 것만 ("React Native" 안의 "React")
+  const ordered: typeof spans = [];
+  for (const span of spans) {
+    const last = ordered.at(-1);
+    if (!last || span.start >= last.end) ordered.push(span);
+  }
+
+  const groups: string[][] = [];
+  // 쉼표·"또는"으로 이어진 한 덩어리. 끝에 "등"이 붙으면 덩어리 전체가 하나의 묶음
+  let run: { groups: string[][] } = { groups: [] };
+  const closeRun = (etc: boolean) => {
+    if (run.groups.length === 0) return;
+    groups.push(...(etc ? [run.groups.flat()] : run.groups));
+    run = { groups: [] };
+  };
+
+  ordered.forEach((span, index) => {
+    const previous = ordered[index - 1];
+    const between = previous ? item.slice(previous.end, span.start) : "";
+    if (previous && ALT_CONNECTOR.test(between)) {
+      run.groups.at(-1)?.push(span.tool);
+    } else if (previous && LIST_CONNECTOR.test(between)) {
+      run.groups.push([span.tool]);
+    } else {
+      closeRun(false);
+      run.groups.push([span.tool]);
+    }
+    const next = ordered[index + 1];
+    const after = item.slice(span.end, next?.start ?? item.length);
+    if (ETC_AFTER.test(after)) closeRun(true);
+  });
+  closeRun(false);
+
+  return groups;
+}
+
+// ─── 3) 인용 확인 ───────────────────────────────────────────
+
+/** 이어 붙인 인용을 나눴을 때 한 조각의 최소 글자 수 (너무 짧은 조각은 아무 데나 걸림) */
+const QUOTE_PIECE_MIN = 6;
+
+/**
+ * 인용이 경험 글에 있는지 확인하고, 저장할 인용을 돌려줍니다. 못 찾으면 null.
+ *
+ * AI가 "문제" 칸과 "해결 과정" 칸을 이어 붙여 한 인용으로 옮기는 일이 잦았음 (W3-5 측정).
+ * 경험 글에서는 두 칸이 다른 줄이라 한 덩어리로는 못 찾아서, 맞는 근거가 버려졌음.
+ * → 문장으로 나눠 모든 문장이 같은 경험에 그대로 있으면 인정하고, " … "로 이어 저장합니다.
+ *   (한 문장이라도 못 찾으면 전부 버림: 지어낸 문장이 섞여 들어오지 않게)
+ */
+export function findQuote(
+  hasQuote: (quote: string) => boolean,
+  quote: string,
+): string | null {
+  if (hasQuote(quote)) return quote;
+  const pieces = normalizeSpaces(quote)
+    .split(/(?<=[.!?])\s+/u)
+    .filter(Boolean);
+  if (pieces.length < 2) return null;
+  if (
+    pieces.some((piece) => piece.replace(/\s/gu, "").length < QUOTE_PIECE_MIN)
+  ) {
+    return null;
+  }
+  return pieces.every(hasQuote) ? pieces.join(" … ") : null;
+}
+
+// ─── 4) 후처리 ──────────────────────────────────────────────
 
 export const checkedMatchItemSchema = z.object({
   requirementId: z.string(),
@@ -171,6 +282,8 @@ export const MATCH_NOTES = {
   noEvidence: "확인된 근거가 없어 '확인 필요'로 바꿨어요.",
   toolNotFound: (tools: string[]) =>
     `요구사항의 ${tools.join(", ")}을(를) 근거 경험에서 찾지 못해 '확인 필요'로 바꿨어요.`,
+  toolListOnly:
+    "근거가 경험의 기술·도구 목록뿐이라, 한 일·문제 해결에서 확인할 수 있게 '확인 필요'로 바꿨어요.",
 } as const;
 
 export function checkMatchResult({
@@ -185,7 +298,13 @@ export function checkMatchResult({
       const text = experienceToText(experience);
       return [
         experienceKey(index),
-        { experience, text, hasQuote: createEvidenceChecker(text) },
+        {
+          experience,
+          text,
+          hasQuote: createEvidenceChecker(text),
+          // 기술·도구 목록 칸에만 있는 인용인지 (후처리 5)
+          inToolList: createEvidenceChecker(experience.tools.join(", ")),
+        },
       ] as const;
     }),
   );
@@ -224,20 +343,24 @@ export function checkMatchResult({
     let quoteNotFound = false;
     const seen = new Set<string>();
     const evidence: CheckedMatchItem["evidence"] = [];
+    // 남은 근거가 모두 기술·도구 목록에서 나온 것인지
+    let toolListOnly = true;
 
-    for (const { experienceId, quote } of ai.evidence) {
+    for (const { experienceId, quote: aiQuote } of ai.evidence) {
       const found = byKey.get(experienceId);
       if (!found) {
         unknownExperience = true;
         continue;
       }
-      if (!found.hasQuote(quote)) {
+      const quote = findQuote(found.hasQuote, aiQuote);
+      if (quote === null) {
         quoteNotFound = true;
         continue;
       }
       const key = `${experienceId}\n${quote}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      if (!found.inToolList(quote)) toolListOnly = false;
       evidence.push({
         experienceId: found.experience.id,
         experienceTitle: found.experience.title,
@@ -259,16 +382,23 @@ export function checkMatchResult({
       const citedText = [...new Set(evidence.map((e) => e.experienceId))]
         .map((id) => textById.get(id))
         .join("\n");
-      const tools = toolsInRequirement(requirement.item, toolNames);
-      const missingTools = tools.filter(
-        (tool) => containsTool(citedText, tool) === false,
+      const groups = toolGroupsInRequirement(requirement.item, toolNames);
+      // 묶음마다 하나라도 있어야 함. 처음엔 "일부만 있으면 메모만"으로 했다가 실제 측정에서
+      // "HTML, CSS, JavaScript 이해"가 JavaScript 없이 confirmed로 남았음 → 나열은 모두 필요.
+      // 다만 "Vue 또는 React"까지 Vue가 없다고 내리던 것은 과했음 (W3-5) → 묶음 단위로 확인
+      const missingGroups = groups.filter((group) =>
+        group.every((tool) => containsTool(citedText, tool) === false),
       );
-      // 하나라도 없으면 내림. "React 또는 Vue"처럼 하나만 있어도 되는 요구사항도 내려가지만,
-      // 처음엔 "일부만 있으면 메모만"으로 했다가 실제 측정에서 "HTML, CSS, JavaScript 이해"가
-      // JavaScript 없이 confirmed로 남았음 → 확인됨을 과하게 주는 쪽보다 사용자가 확인하는 쪽이 안전
-      if (missingTools.length > 0) {
+      if (missingGroups.length > 0) {
         status = "needs_check";
-        notes.push(MATCH_NOTES.toolNotFound(missingTools));
+        notes.push(
+          MATCH_NOTES.toolNotFound(missingGroups.map((g) => g.join(" 또는 "))),
+        );
+      } else if (groups.length === 0 && toolListOnly) {
+        // "API 연동 방식을 이해하고 설명할 수 있는 분"에 근거가 "TMDB API, Zustand" 목록뿐 (W3-5)
+        // → 써 봤다는 것만 보여줄 뿐, 요구사항의 행동(이해·설명·해결)은 보여주지 못함
+        status = "needs_check";
+        notes.push(MATCH_NOTES.toolListOnly);
       }
     }
 
@@ -283,13 +413,14 @@ export function checkMatchResult({
   });
 }
 
-// ─── 4) DB(analyses.result jsonb)에 저장하는 모양 ───────────
+// ─── 5) DB(analyses.result jsonb)에 저장하는 모양 ───────────
 
 /**
  * 매칭 방식(프롬프트·후처리) 버전. 프롬프트나 후처리를 고치면 올립니다 (W3-5 등).
  * 올리면 입력이 같아도 지난 결과를 재사용하지 않고 새로 매칭합니다.
+ *   1: W3-3 · 2: W3-5 (인용 나눠 확인, 또는·등, 기술 목록만 근거) · 3: W3-5 (확인 필요의 설명에 관련 경험 명시)
  */
-export const MATCH_LOGIC_VERSION = 1;
+export const MATCH_LOGIC_VERSION = 3;
 
 export const storedMatchSchema = z.object({
   /** 저장 모양을 나중에 바꾸면 숫자를 올려서 옛 모양을 "읽을 수 없음"으로 취급 */

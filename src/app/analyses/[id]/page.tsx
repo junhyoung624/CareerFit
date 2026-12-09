@@ -21,6 +21,7 @@ import {
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { experienceAnchor } from "@/lib/experiences/anchor";
 import {
+  isCurrentJobAnalysis,
   parseStoredJobAnalysis,
   type StoredJobAnalysis,
 } from "@/lib/jobs/analysis";
@@ -76,7 +77,8 @@ export default async function AnalysisPage(props: PageProps<"/analyses/[id]">) {
   let changedSince = false;
   if (stored) {
     changedSince =
-      !jobAnalysis ||
+      // 공고 분석 방식이 바뀌었으면 다음 매칭 때 분석부터 다시 하므로 결과도 달라짐
+      !isCurrentJobAnalysis(jobAnalysis) ||
       (experiences
         ? !isSameMatchInput(stored, {
             jobAnalyzedAt: jobAnalysis.analyzedAt,
@@ -93,7 +95,7 @@ export default async function AnalysisPage(props: PageProps<"/analyses/[id]">) {
   const retryButton = job && (
     <MatchButton
       jobPostingId={job.id}
-      analyzed={jobAnalysis !== null}
+      analyzed={isCurrentJobAnalysis(jobAnalysis)}
       variant="secondary"
     />
   );
@@ -375,6 +377,15 @@ function MatchItemCard({
           {evidence.quote}
         </EvidenceQuote>
       ))}
+
+      {/* 확인 필요인데 근거 문장이 없을 때: 억지 근거 대신 없다는 사실을 알림 (W3-5) */}
+      {item.status === "needs_check" && item.evidence.length === 0 && (
+        <p className="flex items-start gap-1.5 rounded-card border border-line bg-paper px-3 py-2 text-sm text-fg-muted">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          AI가 근거로 든 경험 문장이 없어요. 위 설명을 참고해 관련 경험을
+          확인하거나 보충해 주세요.
+        </p>
+      )}
 
       {item.notes.length > 0 && (
         <ul className="flex flex-col gap-1 text-sm text-fg-muted">

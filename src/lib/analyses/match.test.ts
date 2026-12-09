@@ -5,14 +5,17 @@ import {
   checkMatchResult,
   containsTool,
   experienceToText,
+  findQuote,
   isSameMatchInput,
   MATCH_LOGIC_VERSION,
   MATCH_NOTES,
   parseStoredMatch,
   type MatchExperience,
   type MatchRequirement,
+  toolGroupsInRequirement,
   type StoredMatch,
 } from "./match";
+import { createEvidenceChecker } from "@/lib/jobs/analysis";
 
 // 테스트용 가상 경험 (예시 공고·가상 이력서와 다른 내용)
 const experiences: MatchExperience[] = [
@@ -251,6 +254,188 @@ describe("checkMatchResult", () => {
     expect(r1.status).toBe("needs_check");
     expect(r1.notes).toEqual([]);
     expect(r2.status).toBe("missing");
+  });
+});
+
+describe("checkMatchResult · W3-5 실제 공고 점검에서 나온 사례", () => {
+  const exp: MatchExperience = {
+    id: "33333333-3333-4333-8333-333333333333",
+    title: "영화 리뷰 사이트",
+    role: "프론트엔드",
+    tools: ["React", "TypeScript", "Zustand", "OMDb API"],
+    work: "영화 목록과 리뷰 작성 화면을 만들었다.",
+    problem: "AI가 만든 장르 데이터 일부가 실제 영화와 맞지 않았다.",
+    solution: "화면에서 직접 대조해 틀린 장르를 찾아 규칙을 고쳤다.",
+    result: null,
+  };
+  const run = (
+    requirement: Omit<MatchRequirement, "id" | "kind">,
+    evidence: MatchResult["items"][number]["evidence"],
+    names: string[] = ["React", "Vue", "TypeScript", "Zustand", "OMDb API"],
+  ) =>
+    checkMatchResult({
+      result: {
+        items: [
+          { requirementId: "r1", status: "confirmed", evidence, comment: "" },
+        ],
+      },
+      requirements: [{ id: "r1", kind: "required", ...requirement }],
+      experiences: [exp],
+      toolNames: names,
+    })[0];
+
+  it("문제·해결 과정 칸을 이어 붙인 인용도 문장마다 경험에 있으면 인정한다", () => {
+    const r1 = run(
+      {
+        item: "AI의 부정확한 결과를 발견하고 개선한 경험",
+        source: "AI의 부정확한 결과를 발견하고 개선한 경험",
+      },
+      [
+        {
+          experienceId: "e1",
+          quote:
+            "AI가 만든 장르 데이터 일부가 실제 영화와 맞지 않았다. 화면에서 직접 대조해 틀린 장르를 찾아 규칙을 고쳤다.",
+        },
+      ],
+    );
+    expect(r1.status).toBe("confirmed");
+    expect(r1.notes).toEqual([]);
+    expect(r1.evidence[0].quote).toBe(
+      "AI가 만든 장르 데이터 일부가 실제 영화와 맞지 않았다. … 화면에서 직접 대조해 틀린 장르를 찾아 규칙을 고쳤다.",
+    );
+  });
+
+  it('"Vue 또는 React"는 React만 있어도 confirmed를 유지한다', () => {
+    const r1 = run(
+      {
+        item: "Vue 또는 React와 TypeScript 활용 경험",
+        source: "Vue 또는 React와 TypeScript로 웹 기능을 구현한 경험",
+      },
+      [{ experienceId: "e1", quote: "영화 목록과 리뷰 작성 화면을 만들었다." }],
+    );
+    expect(r1.status).toBe("confirmed");
+  });
+
+  it('"Vue/React 및 TypeScript"에서 TypeScript가 없으면 여전히 내린다', () => {
+    const r1 = checkMatchResult({
+      result: {
+        items: [
+          {
+            requirementId: "r1",
+            status: "confirmed",
+            evidence: [
+              {
+                experienceId: "e1",
+                quote: "React로 좌석 배치도 화면을 만들고",
+              },
+            ],
+            comment: "",
+          },
+        ],
+      },
+      requirements: [
+        {
+          id: "r1",
+          kind: "required",
+          item: "Vue/React 및 TypeScript 활용",
+          source: "",
+        },
+      ],
+      experiences: [{ ...experiences[0], tools: ["React"] }],
+      toolNames,
+    })[0];
+    expect(r1.status).toBe("needs_check");
+    expect(r1.notes).toEqual([MATCH_NOTES.toolNotFound(["TypeScript"])]);
+  });
+
+  it("기술 이름이 없는 요구사항에 근거가 기술·도구 목록뿐이면 needs_check로 내린다", () => {
+    const r1 = run(
+      {
+        item: "API 연동·상태 관리 방식 이해·설명",
+        source: "API 연동, 상태 관리 방식을 이해하고 설명할 수 있는 분",
+      },
+      [{ experienceId: "e1", quote: "Zustand, OMDb API" }],
+    );
+    expect(r1.status).toBe("needs_check");
+    expect(r1.notes).toEqual([MATCH_NOTES.toolListOnly]);
+  });
+
+  it("기술 요구사항이면 기술·도구 목록 근거로도 confirmed를 유지한다", () => {
+    const r1 = run({ item: "Zustand 사용 경험", source: "Zustand 사용 경험" }, [
+      { experienceId: "e1", quote: "Zustand, OMDb API" },
+    ]);
+    expect(r1.status).toBe("confirmed");
+  });
+
+  it('"AI 코딩 도구"처럼 종류를 가리키는 말은 기술 검사에서 뺀다', () => {
+    const r1 = run(
+      {
+        item: "AI 코딩 도구로 문제 해결",
+        source: "AI 코딩 도구로 문제를 해결한 경험",
+      },
+      [
+        {
+          experienceId: "e1",
+          quote: "화면에서 직접 대조해 틀린 장르를 찾아 규칙을 고쳤다.",
+        },
+      ],
+      ["AI 코딩 도구"],
+    );
+    expect(r1.status).toBe("confirmed");
+  });
+});
+
+describe("toolGroupsInRequirement", () => {
+  const names = [
+    "HTML5",
+    "CSS3",
+    "JavaScript",
+    "TypeScript",
+    "Vue",
+    "React",
+    "Next.js",
+  ];
+
+  it("쉼표 나열은 모두 필요, 또는·/는 하나만 있으면 되는 묶음", () => {
+    expect(
+      toolGroupsInRequirement(
+        "HTML5, CSS3, JavaScript/TypeScript 활용 웹 UI 개발",
+        names,
+      ),
+    ).toEqual([["HTML5"], ["CSS3"], ["JavaScript", "TypeScript"]]);
+    expect(
+      toolGroupsInRequirement("Vue 또는 React와 TypeScript", names),
+    ).toEqual([["Vue", "React"], ["TypeScript"]]);
+  });
+
+  it('"등"이 붙은 나열은 하나만 있으면 된다', () => {
+    expect(
+      toolGroupsInRequirement(
+        "Vue, React 등 프론트엔드 프레임워크 기본 이해",
+        names,
+      ),
+    ).toEqual([["Vue", "React"]]);
+    expect(
+      toolGroupsInRequirement("React, Next.js 등 활용 프로젝트 경험", names),
+    ).toEqual([["React", "Next.js"]]);
+  });
+});
+
+describe("findQuote", () => {
+  const hasQuote = createEvidenceChecker(
+    "문제: 첫 문장입니다.\n해결 과정: 둘째 문장입니다.",
+  );
+
+  it("그대로 있으면 그대로 돌려준다", () => {
+    expect(findQuote(hasQuote, "첫 문장입니다.")).toBe("첫 문장입니다.");
+  });
+
+  it("한 문장이라도 없으면 null (지어낸 문장이 섞이지 않게)", () => {
+    expect(findQuote(hasQuote, "첫 문장입니다. 지어낸 문장입니다.")).toBeNull();
+  });
+
+  it("너무 짧은 조각이 있으면 null", () => {
+    expect(findQuote(hasQuote, "첫 문장입니다. 둘.")).toBeNull();
   });
 });
 
