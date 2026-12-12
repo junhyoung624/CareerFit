@@ -11,15 +11,26 @@ import {
   parseStoredMatch,
   type StoredMatch,
 } from "@/lib/analyses/match";
+import {
+  isCurrentStrategy,
+  isEmptyStrategy,
+  parseStoredStrategy,
+  STRATEGY_LOGIC_VERSION,
+  type StoredStrategy,
+} from "@/lib/analyses/strategy";
 import { getMyProfile, requireUser } from "@/lib/auth/session";
 import {
   appendToWork,
   supplementSchema,
   WORK_MAX_LENGTH,
 } from "@/lib/experiences/supplement";
-import { parseStoredJobAnalysis } from "@/lib/jobs/analysis";
+import {
+  isCurrentJobAnalysis,
+  parseStoredJobAnalysis,
+} from "@/lib/jobs/analysis";
 import { llmErrorMessage } from "@/lib/llm/errors";
 import { matchExperiences } from "@/lib/llm/job-match";
+import { createStrategy } from "@/lib/llm/strategy";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -238,4 +249,135 @@ export async function supplementExperience(
   revalidatePath("/experiences");
   revalidatePath(`/analyses/${analysisId}`);
   return { ok: true, experienceTitle: experience.title };
+}
+
+/**
+ * 지원 전략 만들기 (W4-1). 매칭 결과 화면의 "지원 전략" 탭 버튼.
+ *
+ * 결과는 같은 analyses 행의 result.strategy에 저장합니다 (매칭 1건 = 전략 1건, 마이그레이션 없음).
+ * - 이미 지금 방식(STRATEGY_LOGIC_VERSION)으로 만든 전략이 있으면 AI를 다시 부르지 않음 (같은 입력 = 같은 결과)
+ * - 매칭 뒤에 공고 분석이나 경험이 바뀌었으면 만들지 않고 다시 매칭부터 안내
+ *   (전략은 "매칭 결과 + 그때의 경험"으로 만드는데, 경험이 바뀌면 둘이 어긋남)
+ * 성공하면 revalidatePath로 화면이 새 전략을 보여줍니다.
+ */
+export async function createApplyStrategy(
+  analysisId: string,
+): Promise<{ error?: string }> {
+  await requireUser();
+  if (!z.uuid().safeParse(analysisId).success) {
+    return { error: "잘못된 요청입니다." };
+  }
+
+  const supabase = await createClient();
+  const [
+    { data: analysis, error: analysisError },
+    { data: experiences, error: expError },
+  ] = await Promise.all([
+    supabase
+      .from("analyses")
+      .select("id, status, result, job_postings (title, company, summary)")
+      .eq("id", analysisId)
+      .maybeSingle(),
+    // 매칭할 때와 같은 기준 (최근 수정 순 MATCH_EXPERIENCES_MAX개)
+    supabase
+      .from("experiences")
+      .select(
+        "id, title, role, tools, work, problem, solution, result, updated_at",
+      )
+      .order("updated_at", { ascending: false })
+      .limit(MATCH_EXPERIENCES_MAX),
+  ]);
+
+  if (analysisError || expError) {
+    return {
+      error:
+        "매칭 결과나 경험을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+  if (!analysis) return { error: "매칭 결과를 찾지 못했어요." };
+
+  const stored = parseStoredMatch(analysis.result);
+  if (analysis.status !== "done" || !stored) {
+    return { error: "매칭이 끝난 결과에서만 지원 전략을 만들 수 있어요." };
+  }
+
+  if (isCurrentStrategy(parseStoredStrategy(analysis.result))) {
+    revalidatePath(`/analyses/${analysisId}`);
+    return {};
+  }
+
+  const jobAnalysis = parseStoredJobAnalysis(analysis.job_postings?.summary);
+  if (!analysis.job_postings) {
+    return { error: "공고가 삭제되어 지원 전략을 만들 수 없어요." };
+  }
+  if (
+    !isCurrentJobAnalysis(jobAnalysis) ||
+    !isSameMatchInput(stored, {
+      jobAnalyzedAt: jobAnalysis.analyzedAt,
+      experiences: experiences.map((e) => ({
+        id: e.id,
+        updatedAt: e.updated_at,
+      })),
+    })
+  ) {
+    return {
+      error:
+        "매칭 뒤에 공고 분석이나 경험이 바뀌었어요. 다시 매칭한 뒤 지원 전략을 만들어 주세요.",
+    };
+  }
+
+  // 경험 글에 본인 이름이 들어 있을 수 있어 보내기 전에 가림
+  const profile = await getMyProfile();
+
+  let strategy: StoredStrategy;
+  try {
+    const created = await createStrategy({
+      jobTitle: analysis.job_postings.title,
+      company: analysis.job_postings.company,
+      mainTasks: jobAnalysis.analysis.mainTasks,
+      matchItems: stored.items,
+      experiences,
+      maskNames: [profile?.display_name],
+    });
+    console.info(
+      `[createApplyStrategy] ${created.durationMs}ms · 시도 ${created.attempts}회 · 토큰`,
+      created.usage,
+    );
+    strategy = {
+      version: 2,
+      logicVersion: STRATEGY_LOGIC_VERSION,
+      ...created.data,
+      model: created.model,
+      createdAt: new Date().toISOString(),
+    };
+  } catch (llmError) {
+    console.error("[createApplyStrategy]", llmError);
+    return {
+      error: llmErrorMessage(
+        llmError,
+        "지원 전략을 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
+      ),
+    };
+  }
+
+  if (isEmptyStrategy(strategy)) {
+    return {
+      error:
+        "근거 경험이 있는 전략을 만들지 못했어요. 다시 시도하거나 경험을 보충해 주세요.",
+    };
+  }
+
+  const { data: updated, error: saveError } = await supabase
+    .from("analyses")
+    .update({ result: { ...stored, strategy } })
+    .eq("id", analysisId)
+    .select("id");
+  if (saveError || updated.length === 0) {
+    return {
+      error: "지원 전략을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+
+  revalidatePath(`/analyses/${analysisId}`);
+  return {};
 }

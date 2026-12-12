@@ -24,7 +24,7 @@ src/
     resume/                # 이력서 PDF 업로드 → 글자 추출 → AI가 경험을 바로 만들어 저장
     experiences/           # 경험 목록·등록·수정 (AI 초안 경험은 수정 화면에 이력서 원문 근거)
     jobs/                  # 내 공고 목록 · new(공고 가져오기) · [id] 상세(본문·수정·삭제만)
-    analyses/              # 매칭 탭: 공고 골라 매칭(분석 없으면 분석부터) · 매칭 기록 · [id] 결과(+공고 분석 보기)
+    analyses/              # 매칭 탭: 공고 골라 매칭(분석 없으면 분석부터) · 매칭 기록 · [id] 결과(매칭 결과 | 지원 전략 탭 + 공고 분석 보기)
     api/                   # Route Handlers
   components/
     ui/                    # 버튼, 인풋, 카드, 스켈레톤, 빈 상태, 에러 박스
@@ -45,6 +45,7 @@ supabase/migrations/       # SQL 마이그레이션
 - 공고 분석(W3-2) 결과는 매칭 버튼이 매칭 전에 필요할 때 만들어 `job_postings.summary`에 `{ version, logicVersion, analysis, model, analyzedAt }`로 저장 (`src/lib/jobs/analysis.ts`). 본문을 수정하면 비움. **공고 분석 프롬프트를 고치면 `JOB_ANALYSIS_LOGIC_VERSION`을 올릴 것** (번호가 다른 분석은 매칭 전에 다시 분석)
 - `analyses` (id, user_id, job_posting_id, status(pending|done|failed), result jsonb, error, created_at, updated_at)
 - 경험 매칭(W3-3) 결과는 `analyses.result`에 `{ version, logicVersion, items, experiences(id·title·updatedAt), model, jobAnalyzedAt, matchedAt }`로 저장 (`src/lib/analyses/match.ts`). 요구사항은 서버가 공고 분석의 필수·우대 역량으로 만들고(r1…), AI는 번호별 판정만 함. 후처리: 없는 경험 id·경험에 없는 인용은 버리고, 근거 없거나 요구 기술이 근거 경험에 없는 confirmed는 needs_check
+- 지원 전략(W4-1)은 같은 행의 `analyses.result.strategy`에 `{ version: 2, logicVersion, resumePoints, portfolio, coverLetterTopics, interviewQuestions, supplements(경험 보충 안내), notes, model, createdAt }`로 저장 (`src/lib/analyses/strategy.ts`, 마이그레이션 없음). 결과 화면 "지원 전략" 탭의 버튼으로 만들고, 매칭 뒤 경험이 바뀌었으면 다시 매칭부터. 후처리: 근거 경험 없는 항목은 버림(예외: 확인 필요·정보 부족 요구사항을 묻는 면접 보완 질문 → "관련 경험 없음 · 준비 필요"), 보완 질문의 경험은 매칭 근거 경험만, 근거 경험에 없는 수준 단어("주도" 등)는 경고. 쉬운 말로 바로 쓸 내용(이력서 문장 예시·자기소개서 세 문단 초안·면접 답변 순서) 중심, 경험에 없는 내용은 [대괄호 빈칸]. 화면에서 근거는 작은 글씨 한 줄(자세한 근거는 매칭 결과 탭). 자기소개서·포트폴리오의 대상 경험과 순서는 서버가 매칭 점수로 정함(`planStrategyTargets`: 자기소개서는 경험마다 하나씩 최대 5개, 포트폴리오는 근거 있는 경험만). **지원 전략 프롬프트나 후처리를 고치면 `STRATEGY_LOGIC_VERSION`을 올릴 것**
 - `job_category` 코드: `dev` / `design` / `marketing` / `planning` / `sales_office` (`src/types/job-category.ts`)
 - 모든 테이블에 RLS: `user_id = auth.uid()` 인 행만 읽기/쓰기
 

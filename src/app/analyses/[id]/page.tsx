@@ -18,6 +18,12 @@ import {
   REQUIREMENT_KIND_LABEL,
   type CheckedMatchItem,
 } from "@/lib/analyses/match";
+import {
+  isCurrentStrategy,
+  parseStoredStrategy,
+  parseStrategySection,
+  type StrategySection,
+} from "@/lib/analyses/strategy";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { experienceAnchor } from "@/lib/experiences/anchor";
 import {
@@ -25,23 +31,28 @@ import {
   parseStoredJobAnalysis,
   type StoredJobAnalysis,
 } from "@/lib/jobs/analysis";
+import { cn } from "@/lib/cn";
 import { createClient } from "@/lib/supabase/server";
 import { MATCH_STATUSES } from "@/types/match";
 import { formatJobDate } from "../../jobs/_components/JobMeta";
 import { OriginalLinkButton } from "../../jobs/_components/OriginalLinkButton";
 import { JobAnalysisView } from "../_components/JobAnalysisView";
 import { MatchButton } from "../_components/MatchButton";
+import { StrategyButton } from "../_components/StrategyButton";
+import { StrategyView } from "../_components/StrategyView";
 import { SupplementForm } from "../_components/SupplementForm";
 
 export const metadata: Metadata = { title: "매칭 결과" };
 
 /**
  * 매칭 결과 (W3-3: 기본 목록, W3-3b: 매칭 탭에서 들어옴 + 공고 분석을 여기서 확인,
- * W3-4: 상태별 색 띠·요약 배지, 근거 경험 카드로 이동, "확인 필요"·"정보 부족" 보충 입력).
+ * W3-4: 상태별 색 띠·요약 배지, 근거 경험 카드로 이동, "확인 필요"·"정보 부족" 보충 입력,
+ * W4-1: "매칭 결과 | 지원 전략" 탭. 탭은 주소(?tab=strategy)로 바꿔 서버에서 그림 → 새로고침·뒤로 가기에도 유지).
  */
 export default async function AnalysisPage(props: PageProps<"/analyses/[id]">) {
   const { id } = await props.params;
-  const { reused } = await props.searchParams;
+  const { reused, tab, section } = await props.searchParams;
+  const activeTab: ResultTab = tab === "strategy" ? "strategy" : "match";
   await requireOnboardedUser(`/analyses/${id}`);
   if (!z.uuid().safeParse(id).success) notFound();
 
@@ -150,13 +161,33 @@ export default async function AnalysisPage(props: PageProps<"/analyses/[id]">) {
           action={retryButton}
         />
       ) : (
-        <MatchResultList
-          analysisId={analysis.id}
-          experiences={experiences?.map(({ id, title }) => ({ id, title }))}
-          items={stored.items}
-          reused={reused === "1" && !changedSince}
-          staleNotice={changedSince && retryButton}
-        />
+        <div className="flex flex-col gap-5">
+          <ResultTabs analysisId={analysis.id} active={activeTab} />
+          {activeTab === "strategy" ? (
+            <StrategyPanel
+              analysisId={analysis.id}
+              activeSection={parseStrategySection(section)}
+              result={analysis.result}
+              items={stored.items}
+              jobDeleted={!job}
+              experienceIds={
+                experiences ? new Set(experiences.map((e) => e.id)) : undefined
+              }
+              staleNotice={changedSince && retryButton}
+            />
+          ) : (
+            <MatchResultList
+              analysisId={analysis.id}
+              experiences={experiences?.map(({ id, title }) => ({
+                id,
+                title,
+              }))}
+              items={stored.items}
+              reused={reused === "1" && !changedSince}
+              staleNotice={changedSince && retryButton}
+            />
+          )}
+        </div>
       )}
 
       {job && (
@@ -168,6 +199,157 @@ export default async function AnalysisPage(props: PageProps<"/analyses/[id]">) {
         />
       )}
     </Container>
+  );
+}
+
+type ResultTab = "match" | "strategy";
+
+const RESULT_TABS: { tab: ResultTab; label: string }[] = [
+  { tab: "match", label: "매칭 결과" },
+  { tab: "strategy", label: "지원 전략" },
+];
+
+/**
+ * 결과 탭. 링크라서 키보드(Tab·Enter)로 이동되고, 지금 탭은 aria-current로 알려줍니다.
+ * scroll={false}: 탭을 바꿔도 페이지 맨 위로 튀지 않게.
+ */
+function ResultTabs({
+  analysisId,
+  active,
+}: {
+  analysisId: string;
+  active: ResultTab;
+}) {
+  return (
+    <nav aria-label="결과 보기" className="border-b border-line">
+      <ul className="flex gap-1">
+        {RESULT_TABS.map(({ tab, label }) => (
+          <li key={tab}>
+            <Link
+              href={
+                tab === "match"
+                  ? `/analyses/${analysisId}`
+                  : `/analyses/${analysisId}?tab=${tab}`
+              }
+              scroll={false}
+              aria-current={active === tab ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex h-11 items-center border-b-2 px-3 text-[15px] transition-colors",
+                active === tab
+                  ? "border-ink font-semibold text-fg"
+                  : "border-transparent text-fg-muted hover:text-fg",
+              )}
+            >
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * 지원 전략 탭 (W4-1).
+ * 전략은 "이 매칭 결과 + 그때의 경험"으로 만들므로, 매칭 뒤에 경험이 바뀌었으면 다시 매칭부터 안내합니다.
+ */
+function StrategyPanel({
+  analysisId,
+  activeSection,
+  result,
+  items,
+  jobDeleted,
+  experienceIds,
+  staleNotice,
+}: {
+  analysisId: string;
+  /** 지원 전략 안의 탭 (?section=…) */
+  activeSection: StrategySection;
+  /** analyses.result (strategy 칸을 꺼내 씀) */
+  result: unknown;
+  items: CheckedMatchItem[];
+  jobDeleted: boolean;
+  /** 지금 있는 내 경험 id (조회 실패면 undefined) */
+  experienceIds: Set<string> | undefined;
+  /** 매칭 뒤에 바뀌었으면 다시 매칭 버튼 (아니면 false) */
+  staleNotice: ReactNode;
+}) {
+  const strategy = parseStoredStrategy(result);
+
+  if (!strategy) {
+    if (jobDeleted) {
+      return (
+        <EmptyState
+          title="공고가 삭제되어 지원 전략을 만들 수 없어요"
+          description="공고를 다시 등록하고 매칭하면 지원 전략을 만들 수 있어요."
+        />
+      );
+    }
+    if (staleNotice) {
+      return (
+        <EmptyState
+          title="다시 매칭한 뒤 만들 수 있어요"
+          description="이 결과 이후 공고 분석이나 경험이 바뀌었어요. 바뀐 내용으로 다시 매칭하면 그 결과로 지원 전략을 만들어요."
+          action={staleNotice}
+        />
+      );
+    }
+    if (items.length === 0) {
+      return (
+        <EmptyState
+          title="지원 전략을 만들 수 없어요"
+          description="매칭할 요구사항이 없어요. 공고 분석을 확인해 주세요."
+        />
+      );
+    }
+    return (
+      <EmptyState
+        title="아직 지원 전략이 없어요"
+        description="내 경험으로 이 공고에 맞는 이력서 문장, 포트폴리오 순서, 자기소개서 초안, 예상 면접 질문을 만들어 드려요. 복사해서 고쳐 쓰면 돼요."
+        action={<StrategyButton analysisId={analysisId} />}
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {staleNotice ? (
+        <div className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4 text-sm text-fg">
+          <p className="flex gap-2">
+            <Info
+              className="mt-0.5 size-4 shrink-0 text-fg-muted"
+              aria-hidden
+            />
+            이 전략 이후 공고 분석이나 경험이 바뀌었어요. 다시 매칭하면 새
+            결과로 지원 전략을 다시 만들 수 있어요.
+          </p>
+          {staleNotice}
+        </div>
+      ) : (
+        !isCurrentStrategy(strategy) && (
+          <div className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4 text-sm text-fg">
+            <p className="flex gap-2">
+              <Info
+                className="mt-0.5 size-4 shrink-0 text-fg-muted"
+                aria-hidden
+              />
+              지원 전략을 만드는 방식이 바뀌었어요. 다시 만들면 새 방식으로
+              정리해요.
+            </p>
+            <StrategyButton
+              analysisId={analysisId}
+              label="새 방식으로 다시 만들기"
+            />
+          </div>
+        )
+      )}
+      <StrategyView
+        analysisId={analysisId}
+        strategy={strategy}
+        activeSection={activeSection}
+        existingExperienceIds={experienceIds}
+      />
+    </div>
   );
 }
 

@@ -13,7 +13,8 @@
     "test": "vitest run",
     "llm:try": "tsx --conditions=react-server scripts/try-job-analysis.ts",
     "llm:drafts": "tsx --conditions=react-server scripts/try-experience-drafts.ts",
-    "llm:match": "tsx --conditions=react-server scripts/try-job-match.ts"
+    "llm:match": "tsx --conditions=react-server scripts/try-job-match.ts",
+    "llm:strategy": "tsx --conditions=react-server scripts/try-strategy.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

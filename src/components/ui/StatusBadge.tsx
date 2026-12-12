@@ -1,27 +1,27 @@
 import type { LucideIcon } from "lucide-react";
 import { CircleAlert, CircleCheck, CircleDashed } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { MatchStatus } from "@/types/match";
+import { STATUS_LABEL, type MatchStatus } from "@/types/match";
 
 /**
  * 매칭 3단계 표시. 색만으로 구분하지 않도록 아이콘과 문구를 항상 함께 보여줍니다.
  */
 export const STATUS_META = {
   confirmed: {
-    label: "확인됨",
+    label: STATUS_LABEL.confirmed,
     Icon: CircleCheck,
     className: "bg-confirmed-soft text-confirmed",
     /** 결과 카드 왼쪽 띠 */
     bar: "border-l-confirmed",
   },
   needs_check: {
-    label: "확인 필요",
+    label: STATUS_LABEL.needs_check,
     Icon: CircleAlert,
     className: "bg-needs-check-soft text-needs-check",
     bar: "border-l-needs-check",
   },
   missing: {
-    label: "정보 부족",
+    label: STATUS_LABEL.missing,
     Icon: CircleDashed,
     className: "bg-missing-soft text-missing",
     bar: "border-l-missing",
